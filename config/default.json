@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "solver": {
+    "algorithm": "kociemba",
+    "metric": "HTM",
+    "max_depth": 24,
+    "max_seconds": 60.0
+  },
+  "database": {
+    "path": "data/abyss-research.db"
+  },
+  "tables": {
+    "cache_dir": "table-cache"
+  }
+}

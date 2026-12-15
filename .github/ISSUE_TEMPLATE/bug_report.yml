@@ -1,0 +1,47 @@
+name: Bug report
+description: Something behaves incorrectly
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Solver bugs are high priority: please include the state
+        and the reported solution so the case can be replayed.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Expected vs actual behaviour, with the exact command line.
+    validations:
+      required: true
+  - type: textarea
+    id: version
+    attributes:
+      label: Output of `abyss version --json`
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: state
+    attributes:
+      label: Reproducing state (if applicable)
+      description: Output of `abyss inspect --state <spec> --json`, or the scramble.
+      render: json
+    validations:
+      required: false
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - core engine
+        - algorithms / solver
+        - heuristics
+        - data / database
+        - CLI
+        - visual app
+        - cluster
+        - prover (Lean)
+        - build / CI
+    validations:
+      required: true

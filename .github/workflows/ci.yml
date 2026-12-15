@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.os }} / ${{ matrix.compiler }} / ${{ matrix.build_type }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            compiler: gcc
+            cc: gcc-14
+            cxx: g++-14
+            build_type: Release
+          - os: ubuntu-24.04
+            compiler: clang
+            cc: clang-18
+            cxx: clang++-18
+            build_type: RelWithDebInfo
+          - os: windows-2022
+            compiler: msvc
+            cc: ""
+            cxx: ""
+            build_type: Release
+          # macOS is supported by the build system (AppleClang 15+, no GNU-isms) but
+          # is not part of this matrix: hosted macOS runners are unavailable for
+          # this repository, and a job that never starts is worse than an honest
+          # statement that the platform is built by contributors. See
+          # docs/development/building.md.
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Ninja and CMake are preinstalled on the hosted runners; installing them
+      # again only adds a flaky network dependency to every build.
+
+      - name: Configure (Windows, Visual Studio generator)
+        if: runner.os == 'Windows'
+        run: >
+          cmake -S . -B build
+          -G "Visual Studio 17 2022" -A x64
+          -DABYSS_WERROR=ON
+
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        run: cmake --build build --config ${{ matrix.build_type }} --parallel
+
+      - name: Configure (Unix)
+        if: runner.os != 'Windows'
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: >
+          cmake -S . -B build
+          -G Ninja
+          -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+          -DABYSS_WERROR=ON
+
+      - name: Build (Unix)
+        if: runner.os != 'Windows'
+        run: cmake --build build --parallel
+
+      - name: Test (Windows)
+        if: runner.os == 'Windows'
+        run: ctest --test-dir build -C ${{ matrix.build_type }} --output-on-failure --timeout 1800
+
+      - name: Test (Unix)
+        if: runner.os != 'Windows'
+        run: ctest --test-dir build --output-on-failure --timeout 1800
+
+  lean:
+    name: Lean 4 formalisation
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install elan
+        run: |
+          curl -sSfL https://github.com/leanprover/elan/releases/latest/download/elan-x86_64-unknown-linux-gnu.tar.gz -o elan.tar.gz
+          tar xzf elan.tar.gz
+          ./elan-init -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: lake build
+        working-directory: prover
+        run: lake build
+
+  cluster:
+    name: Rust cluster
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        working-directory: cluster
+        run: cargo build --release
+      - name: Test
+        working-directory: cluster
+        run: cargo test --release

@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+// Generated from data/schema/schema.sql at configure time. Do not edit.
+#pragma once
+
+namespace abyss::data {
+
+inline constexpr const char* kSchemaSql = R"ABYSS_SCHEMA(@ABYSS_SCHEMA_SQL@)ABYSS_SCHEMA";
+
+}  // namespace abyss::data

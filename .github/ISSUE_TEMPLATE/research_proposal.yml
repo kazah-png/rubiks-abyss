@@ -1,0 +1,34 @@
+name: Research proposal
+description: A hypothesis about the cube that the platform should test
+labels: [research]
+body:
+  - type: input
+    id: hypothesis
+    attributes:
+      label: Hypothesis
+      description: A falsifiable statement, e.g. "every position with X has property Y".
+    validations:
+      required: true
+  - type: textarea
+    id: procedure
+    attributes:
+      label: Procedure that decides it
+      description: Which samples, which solver, which measurement, which stopping rule?
+    validations:
+      required: true
+  - type: textarea
+    id: negative
+    attributes:
+      label: What would count as a negative result?
+    validations:
+      required: true
+  - type: dropdown
+    id: evidence
+    attributes:
+      label: Expected evidence level
+      options:
+        - observation
+        - computationally verified
+        - formally proven (needs a Lean sketch)
+    validations:
+      required: true

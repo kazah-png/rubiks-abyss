@@ -1,0 +1,272 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Rubik's Abyss contributors
+//
+// End-to-end tests of the `abyss` executable: exit codes, JSON contracts and
+// the solve/validate/replay workflow. These run the real binary through the
+// shell, so they catch argument parsing and process-level regressions that unit
+// tests cannot see.
+
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "abyss/core/facelet.hpp"
+#include "abyss/core/scramble.hpp"
+#include "abyss/core/serialization.hpp"
+#include "abyss/core/validation.hpp"
+#include "abyss/json.hpp"
+#include "abyss_test.hpp"
+
+#if !defined(_WIN32)
+#include <sys/wait.h>
+#endif
+
+namespace {
+
+#ifndef ABYSS_CLI_PATH
+#error "ABYSS_CLI_PATH must be defined by the build system"
+#endif
+
+struct CliRun {
+    int exit_code = -1;
+    std::string output;
+    std::string command;
+};
+
+std::string quote(const std::string& text) {
+    return "\"" + text + "\"";
+}
+
+//! POSIX `std::system` returns a wait status, Windows returns the exit code.
+int decode_status(int raw) {
+#if defined(_WIN32)
+    return raw;
+#else
+    if (raw == -1) {
+        return -1;
+    }
+    return WIFEXITED(raw) ? WEXITSTATUS(raw) : -1;
+#endif
+}
+
+CliRun run_cli(const std::string& arguments) {
+    static int counter = 0;
+    const auto out_path = std::filesystem::temp_directory_path() /
+                          ("abyss-cli-" + std::to_string(reinterpret_cast<std::uintptr_t>(&counter)) + "-" +
+                           std::to_string(counter++) + ".txt");
+#if defined(_WIN32)
+    // `call` keeps the command from starting with a quote: the C runtime would
+    // otherwise re-quote the whole line for cmd.exe and break the redirection.
+    const std::string prefix = "call ";
+#else
+    const std::string prefix;
+#endif
+    const std::string command = prefix + quote(ABYSS_CLI_PATH) + " " + arguments + " > " + quote(out_path.string());
+    const int code = decode_status(std::system(command.c_str()));
+    CliRun run;
+    run.exit_code = code;
+    run.command = command;
+    std::ifstream stream(out_path);
+    std::ostringstream buffer;
+    buffer << stream.rdbuf();
+    run.output = buffer.str();
+    std::error_code error;
+    std::filesystem::remove(out_path, error);
+    return run;
+}
+
+abyss::json::Value parse_json(const std::string& text) {
+    std::string error;
+    const auto value = abyss::json::Value::parse(text, &error);
+    if (!value.has_value()) {
+        throw abyss::test::Failure("CLI did not emit valid JSON: " + error + "\n" + text);
+    }
+    return *value;
+}
+
+std::string temp_database(const std::string& name) {
+    // Unique per call: a previous run (or a crashed process) can leave the file
+    // locked on Windows, and a shared name would make the suite flaky.
+    static int counter = 0;
+    const auto path = std::filesystem::temp_directory_path() / (std::to_string(counter++) + "-" + name);
+    std::error_code error;
+    std::filesystem::remove(path, error);
+    std::filesystem::remove(path.string() + "-wal", error);
+    std::filesystem::remove(path.string() + "-shm", error);
+    return path.string();
+}
+
+}  // namespace
+
+ABYSS_TEST(cli_version_reports_machine_readable_build) {
+    const CliRun run = run_cli("version --json");
+    CHECK_EQ(run.exit_code, 0);
+    const abyss::json::Value document = parse_json(run.output);
+    CHECK_EQ(document.string_at("name"), std::string("rubiks-abyss"));
+    CHECK(!document.string_at("version").empty());
+    CHECK(document.find("solvers")->size() >= 7);
+}
+
+ABYSS_TEST(cli_scramble_emits_parseable_moves) {
+    const CliRun run = run_cli("scramble --length 15 --seed cli-test --json");
+    CHECK_EQ(run.exit_code, 0);
+    const abyss::json::Value document = parse_json(run.output);
+    const auto* scrambles = document.find("scrambles");
+    REQUIRE(scrambles != nullptr);
+    REQUIRE(scrambles->size() == 1);
+    const std::string moves = scrambles->items()[0].string_at("moves");
+    std::string error;
+    const auto sequence = abyss::core::parse_move_sequence(moves, &error);
+    REQUIRE(sequence.has_value());
+    CHECK_EQ(sequence->size(), static_cast<std::size_t>(15));
+    CHECK(abyss::core::has_no_consecutive_face_repeat(*sequence));
+    const auto state = abyss::core::from_hex(scrambles->items()[0].find("state")->string_at("hex"));
+    REQUIRE(state.has_value());
+    CHECK(abyss::core::is_reachable(*state));
+}
+
+ABYSS_TEST(cli_solve_returns_a_verified_solution) {
+    const CliRun run = run_cli("solve --scramble \"R U F2 D' L\" --algorithm kociemba --json");
+    CHECK_EQ(run.exit_code, 0);
+    const abyss::json::Value document = parse_json(run.output);
+    CHECK_EQ(document.string_at("status"), std::string("solved"));
+    CHECK(document.bool_at("verified"));
+    const std::string solution = document.string_at("solution");
+    const auto moves = abyss::core::parse_move_sequence(solution);
+    REQUIRE(moves.has_value());
+    const auto state = abyss::core::from_hex(document.find("state")->string_at("hex"));
+    REQUIRE(state.has_value());
+    CHECK(abyss::core::CubieCube::solved().applied(*moves).is_solved() == false);
+    CHECK(state->applied(*moves).is_solved());
+}
+
+ABYSS_TEST(cli_validate_distinguishes_legal_and_illegal_states) {
+    const CliRun solved = run_cli("validate --state solved --json");
+    CHECK_EQ(solved.exit_code, 0);
+    CHECK_EQ(parse_json(solved.output).string_at("status"), std::string("solved"));
+
+    // A single flipped edge is a legal-looking but unreachable position.
+    const auto solved_cube = abyss::core::CubieCube::solved();
+    abyss::core::CubieCube flipped = solved_cube;
+    flipped.co[0] = 1;
+    const CliRun invalid = run_cli("validate --state " + abyss::core::to_hex(flipped) + " --json");
+    CHECK_EQ(invalid.exit_code, 3);
+    CHECK_EQ(parse_json(invalid.output).string_at("status"), std::string("unreachable"));
+}
+
+ABYSS_TEST(cli_replay_verifies_each_step) {
+    const CliRun good = run_cli("replay --scramble \"R U\" --moves \"U' R'\" --json");
+    CHECK_EQ(good.exit_code, 0);
+    CHECK(parse_json(good.output).bool_at("solved"));
+
+    const CliRun bad = run_cli("replay --scramble \"R U\" --moves \"R\" --json");
+    CHECK_EQ(bad.exit_code, 1);
+    CHECK(!parse_json(bad.output).bool_at("solved"));
+}
+
+ABYSS_TEST(cli_inspect_reports_the_net_and_facelets) {
+    const CliRun run = run_cli("inspect --state solved --json");
+    CHECK_EQ(run.exit_code, 0);
+    const abyss::json::Value document = parse_json(run.output);
+    CHECK_EQ(document.string_at("facelets"), std::string("UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB"));
+    CHECK(document.string_at("net").find("LLL FFF RRR BBB") != std::string::npos);
+}
+
+ABYSS_TEST(cli_benchmark_records_reproducible_runs) {
+    const std::string database = temp_database("abyss-cli-bench.db");
+    const std::string csv = (std::filesystem::temp_directory_path() / "abyss-cli-bench.csv").string();
+    std::error_code error;
+    std::filesystem::remove(csv, error);
+
+    const CliRun run = run_cli("benchmark --algorithm kociemba --states 3 --seed cli-bench --json --db " +
+                               quote(database) + " --csv " + quote(csv));
+    CHECK_EQ(run.exit_code, 0);
+    const abyss::json::Value report = parse_json(run.output);
+    CHECK_EQ(report.int_at("states"), 3);
+    CHECK_EQ(report.string_at("seed"), std::string("cli-bench"));
+    const auto* results = report.find("results");
+    REQUIRE(results != nullptr);
+    REQUIRE(results->size() == 1);
+    CHECK_EQ(results->items()[0].int_at("verified"), 3);
+    CHECK(results->items()[0].number_at("mean_length") >= 15.0);
+
+    CHECK(std::filesystem::exists(csv));
+    std::ifstream csv_stream(csv);
+    std::ostringstream csv_text;
+    csv_text << csv_stream.rdbuf();
+    CHECK(csv_text.str().find("solution_length") != std::string::npos);
+
+    // The same seed must produce the same aggregate, and the database must hold the runs.
+    const CliRun repeat = run_cli("benchmark --algorithm kociemba --states 3 --seed cli-bench --json");
+    CHECK_EQ(repeat.exit_code, 0);
+    const abyss::json::Value repeated = parse_json(repeat.output);
+    CHECK_NEAR(repeated.find("results")->items()[0].number_at("mean_length"),
+               results->items()[0].number_at("mean_length"),
+               1e-9);
+
+    const CliRun analyze = run_cli("analyze --db " + quote(database) + " --json");
+    CHECK_EQ(analyze.exit_code, 0);
+    const abyss::json::Value summary = parse_json(analyze.output);
+    CHECK_EQ(summary.int_at("experiments"), 1);
+    CHECK_EQ(summary.int_at("solves"), 3);
+
+    const CliRun export_csv = run_cli("export --db " + quote(database) + " --table solves --format csv");
+    CHECK_EQ(export_csv.exit_code, 0);
+    CHECK(export_csv.output.find("kociemba") != std::string::npos);
+
+    std::filesystem::remove(database, error);
+    std::filesystem::remove(csv, error);
+}
+
+ABYSS_TEST(cli_rejects_unknown_options_and_states) {
+    const CliRun unknown = run_cli("solve --scramble \"R\" --bogus");
+    CHECK_EQ(unknown.exit_code, 2);
+
+    const CliRun malformed = run_cli("validate --state not-a-cube");
+    CHECK_EQ(malformed.exit_code, 2);
+
+    const CliRun nonsense = run_cli("frobnicate");
+    CHECK_EQ(nonsense.exit_code, 2);
+}
+
+ABYSS_TEST(cli_discovery_run_produces_classified_evidence) {
+    const CliRun run = run_cli("discover --samples 3 --json --hypothesis orientation-invariant");
+    CHECK_EQ(run.exit_code, 0);
+    const abyss::json::Value document = parse_json(run.output);
+    const auto* hypotheses = document.find("hypotheses");
+    REQUIRE(hypotheses != nullptr);
+    REQUIRE(hypotheses->size() == 1);
+    const abyss::json::Value& result = hypotheses->items()[0];
+    CHECK_EQ(result.string_at("id"), std::string("orientation-invariant"));
+    CHECK_EQ(result.string_at("evidence"), std::string("computationally-verified"));
+    CHECK(result.bool_at("supported"));
+    CHECK(!result.bool_at("falsified"));
+}
+
+ABYSS_TEST(cli_experiment_file_runs_and_records) {
+    const auto config_path = std::filesystem::temp_directory_path() / "abyss-cli-experiment.json";
+    {
+        std::ofstream config(config_path);
+        config
+            << R"({"name":"cli-experiment","algorithm":"kociemba","states":2,"seed":"cli-exp","distribution":"uniform","max_depth":24})";
+    }
+    const std::string database = temp_database("abyss-cli-exp.db");
+    const CliRun run =
+        run_cli("experiment run --config " + quote(config_path.string()) + " --db " + quote(database) + " --json");
+    CHECK_EQ(run.exit_code, 0);
+    const abyss::json::Value report = parse_json(run.output);
+    CHECK_EQ(report.int_at("states"), 2);
+
+    const CliRun list = run_cli("experiment list --db " + quote(database) + " --json");
+    CHECK_EQ(list.exit_code, 0);
+    CHECK(parse_json(list.output).size() == 1);
+
+    std::error_code error;
+    std::filesystem::remove(config_path, error);
+    std::filesystem::remove(database, error);
+}

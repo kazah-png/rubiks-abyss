@@ -1,0 +1,62 @@
+# Build output
+build/
+build-*/
+out/
+cmake-build-*/
+CMakeUserPresets.json
+
+# Compilers and linkers
+*.obj
+*.o
+*.lo
+*.a
+*.lib
+*.exp
+*.pdb
+*.ilk
+*.idb
+*.exe
+*.dll
+*.so
+*.dylib
+*.out
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+install_manifest.txt
+compile_commands.json
+.ninja_deps
+.ninja_log
+
+# Rust
+target/
+Cargo.lock.bak
+
+# Lean
+.lake/
+lake-packages/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+
+# Local data and caches
+*.db
+*.sqlite
+*.sqlite3
+*.bin
+table-cache/
+data/*.db
+reports/
+scratch/
+*.log
+
+# Sanitizer and profiler output
+*.gcda
+*.gcno
+*.profraw

@@ -1,0 +1,21 @@
+# generated with: abyss scramble --length 4 --seed dataset-shallow --count 20
+0	U B' U F2	shallow-4
+1	D B2 D' F	shallow-4
+2	U2 R' L2 D2	shallow-4
+3	F' R' F' D2	shallow-4
+4	R L B' U'	shallow-4
+5	R2 F B U'	shallow-4
+6	B L D2 B'	shallow-4
+7	R D2 U' L'	shallow-4
+8	F2 L2 D' L2	shallow-4
+9	L2 D' U R'	shallow-4
+10	D U2 R2 L'	shallow-4
+11	L' R' F L	shallow-4
+12	U' B F2 B2	shallow-4
+13	F' B D U	shallow-4
+14	U2 F' U L	shallow-4
+15	B F' R2 B	shallow-4
+16	B' D2 B2 D2	shallow-4
+17	F2 L' B' F'	shallow-4
+18	D F2 D U'	shallow-4
+19	R L' U' L	shallow-4

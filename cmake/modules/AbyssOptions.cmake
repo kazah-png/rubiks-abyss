@@ -1,0 +1,10 @@
+# User-facing build options. All default to a developer-friendly configuration.
+option(ABYSS_BUILD_TESTS "Build the unit, property and integration tests" ON)
+option(ABYSS_BUILD_BENCH "Build the benchmarking harness" ON)
+option(ABYSS_BUILD_VISUAL "Build the graphical research environment" ON)
+option(ABYSS_BUILD_CLUSTER "Build the Rust cluster components with cargo" OFF)
+option(ABYSS_NATIVE_ARCH "Compile the mathematical core with -march=native" OFF)
+option(ABYSS_SANITIZE "Build with address+undefined sanitizers where the toolchain supports them" OFF)
+option(ABYSS_WERROR "Treat compiler warnings as errors" OFF)
+option(ABYSS_STATIC_RUNTIME "Link the MSVC runtime statically" OFF)
+option(ABYSS_TABLE_TIMINGS "Log two-phase table construction timings to stderr" OFF)

@@ -1,0 +1,34 @@
+name: Sanitizers
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  asan-ubsan:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      # Ninja is preinstalled on the hosted runners (see the note in ci.yml).
+      - name: Configure with sanitizers
+        env:
+          CC: clang-18
+          CXX: clang++-18
+        run: >
+          cmake -S . -B build-asan -G Ninja
+          -DCMAKE_BUILD_TYPE=Debug
+          -DABYSS_SANITIZE=ON
+          -DABYSS_BUILD_VISUAL=OFF
+      - name: Build
+        run: cmake --build build-asan --parallel
+      - name: Test under ASan/UBSan
+        env:
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+          # Leak detection is disabled on purpose: the process-lifetime table
+          # singletons and the SQLite page cache are intentionally never freed,
+          # and a short-lived CLI process would otherwise report them as leaks.
+          # Memory errors (use-after-free, overflow, UB) remain fatal.
+          ASAN_OPTIONS: detect_leaks=0:halt_on_error=1
+        run: ctest --test-dir build-asan --output-on-failure --timeout 2400

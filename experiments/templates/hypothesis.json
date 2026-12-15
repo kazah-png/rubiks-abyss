@@ -1,0 +1,6 @@
+{
+  "hypothesis": "<falsifiable statement>",
+  "procedure": "<samples, solver, measurement, stopping rule>",
+  "expected_evidence": "computationally verified",
+  "negative_result": "<what would falsify it>"
+}

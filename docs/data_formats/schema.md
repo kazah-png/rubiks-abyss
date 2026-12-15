@@ -1,0 +1,82 @@
+# Data formats and schema
+
+## State serialisation
+
+Two canonical forms exist; equal states always produce identical text.
+
+```json
+{
+  "format": "abyss.cubie",
+  "version": 1,
+  "cp": [0, 1, 2, 3, 4, 5, 6, 7],
+  "co": [0, 0, 0, 0, 0, 0, 0, 0],
+  "ep": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+  "eo": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+}
+```
+
+Hex form: `cx1:` followed by the 40-byte canonical layout in lowercase hex
+(`cp`, `co`, `ep`, `eo`, one byte each). The CLI accepts both plus the 54-letter
+facelet string and `moves:<sequence>`.
+
+## Experiment store
+
+SQLite, schema version 1 (`data/schema/schema.sql`, embedded at configure time so the
+DDL has exactly one source of truth). `PRAGMA journal_mode = WAL` and foreign keys are
+enabled on open.
+
+### `experiments`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | TEXT PK | `exp-<microseconds>-<random>` |
+| `name` | TEXT | human label |
+| `kind` | TEXT | `solve`, `benchmark`, `discovery`, `validation` |
+| `algorithm` | TEXT | solver name |
+| `metric` | TEXT | `HTM`, `QTM`, `STM` |
+| `seed` | TEXT | string seed (hashed to 64 bits by the RNG) |
+| `software_version` | TEXT | baked in at compile time |
+| `environment` | TEXT | os, compiler, core count |
+| `started_at` | TEXT | ISO-8601 UTC |
+| `duration_seconds` | REAL | wall clock of the campaign |
+| `status` | TEXT | `complete`, `partial`, ... |
+| `config_json` | TEXT | full configuration |
+| `result_json` | TEXT | aggregates, including the problem distribution |
+
+### `solves`
+
+One row per solver run: `experiment_id` (FK), `state_hex`, `state_facelets`,
+`algorithm`, `metric`, `solution`, `solution_length`, `status`, `nodes_expanded`,
+`nodes_generated`, `heuristic_evaluations`, `elapsed_seconds`, `verified`.
+
+`verified` is 1 only when the sequence was re-applied to the start state inside the
+producing process.
+
+### `states`
+
+A small registry of interesting states (`hex` PK, `facelets`, `source`, `added_at`),
+used by regression tests and discovery runs.
+
+### `schema_meta`
+
+`key`/`value` pairs; `schema_version` is checked by `Database::schema_version()`.
+
+## Versioning policy
+
+* A change that only *adds* nullable columns or indices bumps the schema version and
+  ships a migration in `data/schema/`.
+* A change that removes or renames fields requires a new table and an export step;
+  experiments are never silently reinterpreted.
+* `Experiment::to_json`/`from_json` carry the same fields, so JSON exports remain
+  readable even if the SQLite layout changes.
+
+## Exports
+
+```bash
+abyss export --db runs.db --table experiments --format json --out experiments.json
+abyss export --db runs.db --table solves --format csv --out solves.csv
+```
+
+CSV columns for solves: `experiment_id, algorithm, metric, status, solution_length,
+nodes_expanded, nodes_generated, heuristic_evaluations, elapsed_seconds, verified,
+state_hex, solution`. Values containing commas or quotes are quoted per RFC 4180.

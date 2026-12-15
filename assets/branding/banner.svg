@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 220" width="1000" height="220" role="img" aria-label="Rubik's Abyss banner">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b0d12"/>
+      <stop offset="0.55" stop-color="#0f1420"/>
+      <stop offset="1" stop-color="#07080b"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#5eead4"/>
+      <stop offset="1" stop-color="#38bdf8"/>
+    </linearGradient>
+  </defs>
+  <rect width="1000" height="220" fill="url(#bg)"/>
+  <g opacity="0.16" stroke="#38bdf8" stroke-width="1" fill="none">
+    <path d="M0 178 L250 28 M0 210 L330 28 M120 220 L420 28 M240 220 L510 28"/>
+    <path d="M1000 42 L750 192 M1000 10 L670 192 M880 0 L580 192 M760 0 L490 192"/>
+  </g>
+  <g transform="translate(64 58) scale(0.42)" stroke="url(#accent)" stroke-width="5" fill="none">
+    <path d="M128 30 L226 84 L226 172 L128 216 L30 172 L30 84 Z"/>
+    <path d="M128 30 L128 128 L226 84"/>
+    <path d="M128 128 L30 84"/>
+    <path d="M128 128 L128 216"/>
+  </g>
+  <text x="196" y="112" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="54" letter-spacing="11" fill="#e5e7eb">RUBIK'S ABYSS</text>
+  <text x="200" y="148" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="17" letter-spacing="4" fill="#7dd3fc">COMPUTATIONAL RESEARCH PLATFORM</text>
+  <text x="200" y="178" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14" letter-spacing="2" fill="#64748b">group theory - search - formalisation - reproducible experiments</text>
+</svg>

@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "samples": 50,
+  "seed": "abyss-discovery",
+  "evaluate_candidates": true,
+  "record": true
+}

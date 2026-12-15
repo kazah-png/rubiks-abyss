@@ -1,0 +1,8 @@
+[package]
+name = "abyss-protocol"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Wire protocol and task runner for Rubik's Abyss distributed experiments"
+
+[dependencies]

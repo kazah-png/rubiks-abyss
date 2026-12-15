@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.png binary
+*.ppm binary
+*.db binary
+third_party/sqlite/sqlite3.c linguist-vendored
+third_party/sqlite/sqlite3.h linguist-vendored
+third_party/sqlite/sqlite3ext.h linguist-vendored
+prover/.lake export-ignore

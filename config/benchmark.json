@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "states": 100,
+  "seed": "benchmark-default",
+  "distribution": "uniform",
+  "algorithms": ["kociemba"],
+  "metric": "HTM",
+  "record": true
+}

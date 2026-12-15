@@ -1,0 +1,9 @@
+[package]
+name = "abyss-worker"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Worker service that executes Rubik's Abyss tasks"
+
+[dependencies]
+abyss-protocol = { path = "../protocol" }

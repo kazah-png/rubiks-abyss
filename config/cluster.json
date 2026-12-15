@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "listen": "127.0.0.1:7878",
+  "timeout_seconds": 120,
+  "max_attempts": 3,
+  "tasks": "cluster/tasks.example.tsv",
+  "results": "cluster/results.tsv"
+}

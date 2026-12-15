@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use this platform in research, please cite it as below."
+title: "Rubik's Abyss: an autonomous computational research platform for the 3x3x3 cube"
+abstract: >-
+  A research platform combining a geometry-derived cube engine, verified search
+  algorithms, a two-phase solver, pattern databases, formal verification in Lean 4,
+  distributed experiments and reproducible benchmarking.
+type: software
+version: 0.1.0
+date-released: 2026-12-15
+license: Apache-2.0
+repository-code: "https://github.com/kazah-png/rubiks-abyss"
+url: "https://github.com/kazah-png/rubiks-abyss"
+keywords:
+  - rubiks-cube
+  - group-theory
+  - search-algorithms
+  - ida-star
+  - pattern-databases
+  - formal-verification
+  - reproducible-research
+authors:
+  - alias: kazah-png
+    affiliation: "Rubik's Abyss contributors"

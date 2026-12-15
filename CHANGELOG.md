@@ -1,0 +1,43 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres to
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+* Nothing yet.
+
+## [0.1.0] - 2026-12-15
+
+Initial development release.
+
+### Added
+
+* ABYSS-Core: geometry-derived move tables, cubie and facelet representations,
+  validation against the three reachability constraints, canonical JSON/hex
+  serialisation, deterministic RNG, uniform random-state sampling.
+* ABYSS-Algorithms: BFS, DFS, iterative deepening, IDA*, A*, bidirectional search with
+  explicit contracts, cooperative limits, cancellation and statistics.
+* ABYSS-Heuristics: pattern databases over cubie subsets, max-combination with
+  admissibility metadata, bounded caching.
+* ABYSS-Kociemba: two-phase solver with derived move and pruning tables.
+* ABYSS-Data: SQLite experiment store with a versioned schema, JSON/CSV export.
+* ABYSS-Discovery: hypothesis catalogue, candidate generator, evidence classification.
+* ABYSS-Prover: Lean 4 formalisation of the facelet permutation algebra plus an axiom
+  audit.
+* ABYSS-Cluster: coordinator and worker with a documented protocol, retries, timeouts
+  and checkpointed results.
+* ABYSS-Visual: software-rendered isometric cube, Win32 shell, solution playback.
+* ABYSS-CLI: solve, scramble, validate, inspect, replay, benchmark, experiment,
+  discover, analyze, export, version.
+* CI: build matrix (Linux/GCC, Linux/Clang, Windows/MSVC, macOS), sanitizers,
+  formatting, documentation checks, Lean and Rust jobs.
+
+### Known limitations
+
+* Two-phase solutions are near-optimal, not proven optimal.
+* The visual environment renders an isometric projection only; no Vulkan backend.
+* Formal verification covers the facelet algebra, not the cubie-level engine.

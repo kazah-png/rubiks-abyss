@@ -1,0 +1,9 @@
+[package]
+name = "abyss-coordinator"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Coordinator for distributed Rubik's Abyss experiments"
+
+[dependencies]
+abyss-protocol = { path = "../protocol" }

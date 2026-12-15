@@ -1,0 +1,23 @@
+name: Documentation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  links:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check relative Markdown links
+        run: python3 scripts/check_docs_links.py
+
+  build-docs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure (headers only)
+        run: cmake -S . -B build -DABYSS_BUILD_TESTS=OFF -DABYSS_BUILD_VISUAL=OFF
+      - name: Verify documented CLI flags exist
+        run: python3 scripts/check_cli_docs.py

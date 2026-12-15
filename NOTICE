@@ -1,0 +1,14 @@
+Rubik's Abyss
+Copyright 2026 Rubik's Abyss contributors
+
+This product includes software developed by the Rubik's Abyss contributors.
+
+Third-party components:
+
+  * SQLite (third_party/sqlite)
+    Public domain. See https://www.sqlite.org/copyright.html.
+    Vendored as the official amalgamation so builds stay offline-reproducible.
+
+Rubik's Cube is a trademark of Seven Towns Ltd. This project is an independent
+research effort and is not affiliated with or endorsed by the trademark owner.
+The mathematical object studied here is the 3x3x3 permutation puzzle.

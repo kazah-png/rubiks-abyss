@@ -1,0 +1,10 @@
+{
+  "name": "kociemba-baseline",
+  "algorithm": "kociemba",
+  "states": 100,
+  "seed": "kociemba-baseline-1",
+  "distribution": "uniform",
+  "metric": "HTM",
+  "max_depth": 24,
+  "max_seconds": 30
+}

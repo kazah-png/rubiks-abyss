@@ -1,0 +1,10 @@
+{
+  "name": "ida-star-with-pattern-databases",
+  "algorithm": "ida-star",
+  "states": 10,
+  "seed": "ida-pdb-1",
+  "distribution": "scramble",
+  "scramble_length": 8,
+  "metric": "HTM",
+  "max_depth": 10
+}
