@@ -248,6 +248,28 @@ ABYSS_TEST(cli_discovery_run_produces_classified_evidence) {
     CHECK(!result.bool_at("falsified"));
 }
 
+ABYSS_TEST(cli_discovery_reports_exact_quarter_turn_orders) {
+    const CliRun run = run_cli("discover --samples 1 --json --hypothesis quarter-turn-order");
+    CHECK_EQ(run.exit_code, 0);
+    const abyss::json::Value document = parse_json(run.output);
+    const auto* hypotheses = document.find("hypotheses");
+    REQUIRE(hypotheses != nullptr);
+    REQUIRE(hypotheses->size() == 1);
+    const auto& result = hypotheses->items()[0];
+    CHECK_EQ(result.string_at("evidence"), std::string("computationally-verified"));
+    CHECK(result.bool_at("supported"));
+    CHECK(!result.bool_at("falsified"));
+    CHECK_EQ(result.int_at("samples"), 6);
+    const auto* data = result.find("data");
+    REQUIRE(data != nullptr);
+    const auto* orders = data->find("orders");
+    REQUIRE(orders != nullptr);
+    CHECK_EQ(orders->size(), static_cast<std::size_t>(6));
+    for (const char* face : {"U", "R", "F", "D", "L", "B"}) {
+        CHECK_EQ(orders->int_at(face), 4);
+    }
+}
+
 ABYSS_TEST(cli_experiment_file_runs_and_records) {
     const auto config_path = std::filesystem::temp_directory_path() / "abyss-cli-experiment.json";
     {

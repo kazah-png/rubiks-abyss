@@ -6,9 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-### Added
+### Fixed
 
-* Nothing yet.
+* Discovery now checks the first return to the solved cube instead of testing
+  only the fourth power of each quarter turn. JSON exposes the six measured
+  orders.
 
 ## [0.1.0] - 2026-12-15
 

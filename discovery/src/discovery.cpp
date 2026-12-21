@@ -76,9 +76,9 @@ const std::vector<Hypothesis>& DiscoveryEngine::catalogue() const {
          "group",
          "Sample uniform random states and random-move walks; compare the two parities."},
         {"quarter-turn-order",
-         "Applying any face turn four times returns the cube to the identity.",
+         "Each of the six clockwise quarter turns has order exactly four.",
          "group",
-         "Enumerate all six face turns and apply each four times, comparing against the solved state."},
+         "Find the first return to the solved state after one to four repetitions of each turn."},
         {"inverse-law",
          "For every random move sequence, applying the sequence and then its inverse solves the cube.",
          "group",
@@ -161,19 +161,31 @@ HypothesisResult evaluate_parity_lock(const Hypothesis& hypothesis, core::Random
 
 HypothesisResult evaluate_quarter_turn_order(const Hypothesis& hypothesis) {
     HypothesisResult result = make_result(hypothesis, Evidence::ComputationalCheck);
+    json::Value orders = json::Value::object();
     for (std::size_t face = 0; face < core::kFaceCount; ++face) {
         const auto quarter = static_cast<core::Move>(face * 3);
+        const std::string move = core::move_name(quarter);
         core::CubieCube cube = core::CubieCube::solved();
-        for (int i = 0; i < 4; ++i) {
+        int first_return = 0;
+        for (int step = 1; step <= 4; ++step) {
             cube.apply(quarter);
-        }
-        if (!cube.is_solved()) {
-            result.falsified = true;
-            result.summary = "a face turn did not have order four";
-            return result;
+            if (cube.is_solved()) {
+                first_return = step;
+                break;
+            }
         }
         ++result.samples;
+        if (first_return != 4) {
+            result.falsified = true;
+            result.data["failing_move"] = move;
+            result.data["first_return"] = first_return;
+            result.summary = first_return == 0 ? "a quarter turn did not return within four moves"
+                                               : "a quarter turn returned before four moves";
+            return result;
+        }
+        orders[move] = first_return;
     }
+    result.data["orders"] = orders;
     result.supported = true;
     result.summary = "all six face turns have order four";
     return result;

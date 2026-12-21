@@ -97,6 +97,11 @@ Output classifies each hypothesis as `supported`, `falsified` or inconclusive an
 the evidence level (`observation`, `computationally-verified`). No output claims a
 proof.
 
+For `quarter-turn-order`, the procedure exhaustively checks the six clockwise
+quarter turns, regardless of `--samples`. It records the first return to the
+solved state (not just whether the fourth power is the identity). On success,
+JSON lists the six orders under `data.orders`.
+
 ## `analyze` and `export`
 
 ```bash
