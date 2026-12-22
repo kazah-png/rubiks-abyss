@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+* Cubie JSON decoding rejects fractional and out-of-range numbers before
+  converting to bytes, and validates present format and version fields without
+  coercion. Unversioned documents and invalid but byte-representable states
+  remain available for validation; malformed state files are rejected by the CLI.
+
 * Discovery now checks the first return to the solved cube instead of testing
   only the fourth power of each quarter turn. JSON exposes the six measured
   orders.

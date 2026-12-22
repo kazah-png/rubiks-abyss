@@ -19,6 +19,14 @@ Hex form: `cx1:` followed by the 40-byte canonical layout in lowercase hex
 (`cp`, `co`, `ep`, `eo`, one byte each). The CLI accepts both plus the 54-letter
 facelet string and `moves:<sequence>`.
 
+The decoder accepts omitted `format` and `version` for older state documents. If
+present, they must be the string `abyss.cubie` and numeric version 1 respectively.
+Each cubie array must have the prescribed length and contain finite, whole-valued
+numbers in the byte range 0–255; fractions, booleans and out-of-range numbers are
+malformed, not silently converted. Decoding still preserves structurally invalid
+byte states for validation and inspection, rather than treating reachability as
+a file-format requirement.
+
 ## Experiment store
 
 SQLite, schema version 1 (`data/schema/schema.sql`, embedded at configure time so the

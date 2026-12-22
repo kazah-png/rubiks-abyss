@@ -3,6 +3,7 @@
 //
 // Canonical state serialisation: JSON documents, hex strings, structural reports.
 
+#include <limits>
 #include <string>
 
 #include "abyss/core/rng.hpp"
@@ -61,6 +62,76 @@ ABYSS_TEST(serialization_rejects_malformed_documents) {
     abyss::json::Value future = to_json(CubieCube::solved());
     future["version"] = 99;
     CHECK(!from_json(future, &json_error).has_value());
+}
+
+ABYSS_TEST(serialization_rejects_fractional_cubie_bytes) {
+    for (const char* field : {"cp", "co", "ep", "eo"}) {
+        for (const double number : {0.5, -0.5, 255.5}) {
+            auto document = to_json(CubieCube::solved());
+            document[field].items()[0] = number;
+            std::string error;
+            CHECK(!from_json(document, &error).has_value());
+            CHECK(error.find(field) != std::string::npos);
+        }
+    }
+}
+
+ABYSS_TEST(serialization_rejects_nonfinite_and_out_of_range_bytes) {
+    for (const double number : {-1.0,
+                                256.0,
+                                1e100,
+                                std::numeric_limits<double>::infinity(),
+                                -std::numeric_limits<double>::infinity(),
+                                std::numeric_limits<double>::quiet_NaN()}) {
+        auto document = to_json(CubieCube::solved());
+        document["eo"].items()[0] = number;
+        std::string error;
+        CHECK(!from_json(document, &error).has_value());
+        CHECK(error.find("eo") != std::string::npos);
+    }
+    auto document = to_json(CubieCube::solved());
+    document["eo"].items()[0] = false;
+    CHECK(!from_json(document).has_value());
+}
+
+ABYSS_TEST(serialization_rejects_invalid_format_when_present) {
+    for (const auto& invalid : {abyss::json::Value(""),
+                                abyss::json::Value(1),
+                                abyss::json::Value(nullptr),
+                                abyss::json::Value("another.format")}) {
+        auto document = to_json(CubieCube::solved());
+        document["format"] = invalid;
+        std::string error;
+        CHECK(!from_json(document, &error).has_value());
+        CHECK(error.find("format") != std::string::npos);
+    }
+}
+
+ABYSS_TEST(serialization_rejects_invalid_version_when_present) {
+    for (const auto& invalid : {abyss::json::Value(1.5),
+                                abyss::json::Value(true),
+                                abyss::json::Value("1"),
+                                abyss::json::Value(nullptr),
+                                abyss::json::Value(2),
+                                abyss::json::Value(1e100),
+                                abyss::json::Value(std::numeric_limits<double>::quiet_NaN())}) {
+        auto document = to_json(CubieCube::solved());
+        document["version"] = invalid;
+        std::string error;
+        CHECK(!from_json(document, &error).has_value());
+        CHECK(error.find("version") != std::string::npos);
+    }
+}
+
+ABYSS_TEST(serialization_preserves_unversioned_and_structurally_invalid_states) {
+    // Metadata can be omitted; reachability is checked separately from decoding.
+    auto document = abyss::json::Value::parse(R"({"cp":[255,1,2,3,4,5,6,7],"co":[0,0,0,0,0,0,0,0],
+                                                "ep":[0,1,2,3,4,5,6,7,8,9,10,11],"eo":[0,0,0,0,0,0,0,0,0,0,0,0]})");
+    REQUIRE(document.has_value());
+    const auto restored = from_json(*document);
+    REQUIRE(restored.has_value());
+    CHECK_EQ(restored->cp[0], 255);
+    CHECK(!validate(*restored).reachable());
 }
 
 ABYSS_TEST(serialization_describe_reports_structure) {

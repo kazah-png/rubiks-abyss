@@ -159,6 +159,28 @@ ABYSS_TEST(cli_validate_distinguishes_legal_and_illegal_states) {
     CHECK_EQ(parse_json(invalid.output).string_at("status"), std::string("unreachable"));
 }
 
+ABYSS_TEST(cli_validate_rejects_fractional_json_state) {
+    const auto state = abyss::core::CubieCube::solved();
+    const auto path = std::filesystem::temp_directory_path() /
+                      ("abyss-fractional-state-" + std::to_string(reinterpret_cast<std::uintptr_t>(&state)) + ".json");
+    auto document = abyss::core::to_json(state);
+    {
+        std::ofstream file(path);
+        file << document.dump();
+    }
+    const auto valid = run_cli("validate --state " + quote("@" + path.string()) + " --json");
+    document["eo"].items()[0] = 0.5;
+    {
+        std::ofstream file(path);
+        file << document.dump();
+    }
+    const auto invalid = run_cli("validate --state " + quote("@" + path.string()) + " --json");
+    std::error_code error;
+    std::filesystem::remove(path, error);
+    CHECK_EQ(valid.exit_code, 0);
+    CHECK_EQ(invalid.exit_code, 2);
+}
+
 ABYSS_TEST(cli_replay_verifies_each_step) {
     const CliRun good = run_cli("replay --scramble \"R U\" --moves \"U' R'\" --json");
     CHECK_EQ(good.exit_code, 0);

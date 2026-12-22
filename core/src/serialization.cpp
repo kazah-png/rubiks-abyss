@@ -3,6 +3,7 @@
 
 #include "abyss/core/serialization.hpp"
 
+#include <cmath>
 #include <sstream>
 
 #include "abyss/core/facelet.hpp"
@@ -38,10 +39,10 @@ bool read_array(const json::Value* value, std::array<std::uint8_t, N>& out, std:
             }
             return false;
         }
-        const auto number = item.as_int();
-        if (number < 0 || number > 255) {
+        const double number = item.as_number();
+        if (!std::isfinite(number) || number < 0 || number > 255 || std::trunc(number) != number) {
             if (error != nullptr) {
-                *error = "field '" + std::string(name) + "' contains an out-of-range entry";
+                *error = "field '" + std::string(name) + "' must contain whole numbers between 0 and 255";
             }
             return false;
         }
@@ -80,17 +81,17 @@ std::optional<CubieCube> from_json(const json::Value& value, std::string* error)
         }
         return std::nullopt;
     }
-    const auto format = value.string_at("format");
-    if (!format.empty() && format != kStateFormat) {
+    if (const auto* format = value.find("format");
+        format != nullptr && (!format->is_string() || format->as_string() != kStateFormat)) {
         if (error != nullptr) {
-            *error = "unsupported state format '" + format + "'";
+            *error = "state format must be 'abyss.cubie'";
         }
         return std::nullopt;
     }
-    const auto version = value.int_at("version", kStateFormatVersion);
-    if (version != kStateFormatVersion) {
+    if (const auto* version = value.find("version");
+        version != nullptr && (!version->is_number() || version->as_number() != kStateFormatVersion)) {
         if (error != nullptr) {
-            *error = "unsupported state format version " + std::to_string(version);
+            *error = "unsupported state format version (expected 1)";
         }
         return std::nullopt;
     }
