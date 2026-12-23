@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+* Facelet conversion enforces the fixed URFDLB centre colours and unique
+  corner/edge inventories. Balanced colour counts no longer allow swapped
+  centres to masquerade as a solved cube or duplicate pieces to convert.
+  Structurally valid but unreachable states retain their distinct status.
+
 * Cubie JSON decoding rejects fractional and out-of-range numbers before
   converting to bytes, and validates present format and version fields without
   coercion. Unversioned documents and invalid but byte-representable states

@@ -19,6 +19,14 @@ Hex form: `cx1:` followed by the 40-byte canonical layout in lowercase hex
 (`cp`, `co`, `ep`, `eo`, one byte each). The CLI accepts both plus the 54-letter
 facelet string and `moves:<sequence>`.
 
+The facelet form uses the fixed URFDLB colour frame. Its six centre stickers
+must match their face letters, and each corner and edge cubie must occur
+exactly once. Equal counts of the six colours alone do not guarantee this:
+duplicated pieces and permuted centres are structural errors rather than
+valid cubie states. A structurally valid but unreachable cube (one flipped
+edge, one twisted corner, or mismatched permutation parities) still converts
+and can be inspected with the reachability report.
+
 The decoder accepts omitted `format` and `version` for older state documents. If
 present, they must be the string `abyss.cubie` and numeric version 1 respectively.
 Each cubie array must have the prescribed length and contain finite, whole-valued

@@ -49,7 +49,9 @@ std::optional<FaceletCube> parse_facelet_string(std::string_view text, std::stri
 //! invalid permutations produce a best-effort sticker layout.
 FaceletCube to_facelet(const CubieCube& cube);
 
-//! Converts facelets back to a cubie state, reporting the first structural problem.
+//! Converts canonical facelets to a cubie state, rejecting wrong centres and
+//! duplicate/missing pieces as structural problems. Unreachable but structurally
+//! valid states are preserved for a separate reachability check.
 std::optional<CubieCube> to_cubie(const FaceletCube& cube, std::string* error = nullptr);
 
 //! Multi-line "net" rendering used by the CLI inspector and the visual app.

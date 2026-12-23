@@ -314,3 +314,22 @@ ABYSS_TEST(cli_experiment_file_runs_and_records) {
     std::filesystem::remove(config_path, error);
     std::filesystem::remove(database, error);
 }
+
+ABYSS_TEST(cli_facelet_validation_rejects_structural_layout_errors) {
+    auto facelets = abyss::core::FaceletCube::solved();
+    const auto good = run_cli("validate --state " + abyss::core::to_facelet_string(facelets) + " --json");
+    CHECK_EQ(good.exit_code, 0);
+    std::swap(facelets.stickers[4], facelets.stickers[13]);
+    const auto invalid = run_cli("validate --state " + abyss::core::to_facelet_string(facelets) + " --json");
+    CHECK_EQ(invalid.exit_code, 2);
+    auto corners = abyss::core::CubieCube::solved();
+    corners.cp[0] = 1;
+    corners.cp[5] = 4;
+    auto edges = abyss::core::CubieCube::solved();
+    edges.ep[0] = 2;
+    edges.ep[6] = 4;
+    for (const auto& state : {corners, edges}) {
+        const auto text = abyss::core::to_facelet_string(abyss::core::to_facelet(state));
+        CHECK_EQ(run_cli("validate --state " + text + " --json").exit_code, 2);
+    }
+}

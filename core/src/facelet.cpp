@@ -6,6 +6,7 @@
 #include <sstream>
 
 #include "abyss/core/geometry.hpp"
+#include "abyss/core/invariants.hpp"
 
 namespace abyss::core {
 namespace {
@@ -161,6 +162,17 @@ std::optional<CubieCube> to_cubie(const FaceletCube& cube, std::string* error) {
         }
     }
 
+    // A URFDLB state identifies a fixed colour frame, not an arbitrary
+    // relabelling of its six centres. Centres are not stored in CubieCube.
+    for (std::size_t face = 0; face < kFaceCount; ++face) {
+        if (cube.stickers[face * kFaceletPerFace + 4] != face) {
+            std::ostringstream message;
+            message << "centre colour does not match face '" << face_letter(static_cast<Face>(face)) << "'";
+            set_failure(error, message.str());
+            return std::nullopt;
+        }
+    }
+
     CubieCube result{};
     for (std::size_t position = 0; position < kCornerCount; ++position) {
         std::array<std::uint8_t, 3> observed{};
@@ -187,6 +199,11 @@ std::optional<CubieCube> to_cubie(const FaceletCube& cube, std::string* error) {
         }
     }
 
+    if (!is_permutation(result.cp)) {
+        set_failure(error, "duplicate corner cubie in facelet layout");
+        return std::nullopt;
+    }
+
     for (std::size_t position = 0; position < kEdgeCount; ++position) {
         std::array<std::uint8_t, 2> observed{};
         for (std::size_t k = 0; k < 2; ++k) {
@@ -208,6 +225,11 @@ std::optional<CubieCube> to_cubie(const FaceletCube& cube, std::string* error) {
             set_failure(error, message.str());
             return std::nullopt;
         }
+    }
+
+    if (!is_permutation(result.ep)) {
+        set_failure(error, "duplicate edge cubie in facelet layout");
+        return std::nullopt;
     }
 
     return result;
