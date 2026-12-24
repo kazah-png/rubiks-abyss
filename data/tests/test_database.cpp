@@ -55,6 +55,31 @@ Experiment sample_experiment(const std::string& id) {
     return experiment;
 }
 
+SolveRecord sample_solve(const std::string& id, const char* scramble, std::uint64_t nodes) {
+    const auto moves = core::parse_move_sequence(scramble);
+    REQUIRE(moves.has_value());
+    const auto state = core::from_moves(*moves);
+    algorithms::Solution solution;
+    solution.status = algorithms::SolveStatus::Solved;
+    solution.moves = moves->inverse().moves();
+    solution.stats.nodes_expanded = nodes;
+    solution.stats.nodes_generated = nodes * 2;
+    solution.stats.heuristic_evaluations = nodes + 3;
+    solution.stats.elapsed_seconds = 0.125;
+    auto record = make_solve_record(id, state, solution);
+    record.algorithm = "fixture-inverse";
+    REQUIRE(record.verified);
+    return record;
+}
+
+std::vector<std::string> solve_documents(const std::vector<SolveRecord>& records) {
+    std::vector<std::string> documents;
+    for (const auto& record : records) {
+        documents.push_back(record.to_json().dump(0));
+    }
+    return documents;
+}
+
 }  // namespace
 
 ABYSS_TEST(database_creates_schema_and_reports_version) {
@@ -171,4 +196,97 @@ ABYSS_TEST(environment_description_is_non_empty) {
     CHECK_EQ(utc_timestamp().size(), static_cast<std::size_t>(20));
     CHECK_EQ(utc_timestamp().back(), 'Z');
     CHECK(new_experiment_id().rfind("exp-", 0) == 0);
+}
+
+ABYSS_TEST(database_experiment_upsert_preserves_children_and_aggregates) {
+    Database database = Database::open(":memory:");
+    auto experiment = sample_experiment("exp-update");
+    experiment.status = "partial";
+    const auto unrelated = sample_experiment("exp-other");
+    database.record(experiment);
+    database.record(unrelated);
+
+    database.record(sample_solve(experiment.id, "R", 5));
+    database.record(sample_solve(unrelated.id, "F2 U", 8));
+    database.record(sample_solve(experiment.id, "R U F", 13));
+    const auto children = solve_documents(database.solves());
+    const auto own_children = solve_documents(database.solves(experiment.id));
+    const auto other_children = solve_documents(database.solves(unrelated.id));
+    const auto csv_before = to_csv(database.solves());
+    const auto summary_before = database.summary().dump(0);
+
+    // Updating every non-key column must leave the parent and its child rows
+    // intact, not perform a delete followed by an insert.
+    experiment.name = "updated";
+    experiment.kind = "benchmark";
+    experiment.algorithm = "another-fixture";
+    experiment.metric = "QTM";
+    experiment.seed = "99";
+    experiment.software_version = "0.1-test";
+    experiment.environment = "test-environment";
+    experiment.started_at = "2026-12-24T11:00:00Z";
+    experiment.duration_seconds = 4.5;
+    experiment.status = "complete";
+    experiment.config = json::Value::object();
+    experiment.config["samples"] = 2;
+    experiment.result = json::Value::object();
+    experiment.result["verified"] = 2;
+
+    for (int repeat = 0; repeat < 3; ++repeat) {
+        database.record(experiment);
+        CHECK_EQ(database.count("experiments"), static_cast<std::uint64_t>(2));
+        CHECK_EQ(database.count("solves"), static_cast<std::uint64_t>(3));
+        CHECK_EQ(solve_documents(database.solves()), children);
+        CHECK_EQ(solve_documents(database.solves(experiment.id)), own_children);
+        CHECK_EQ(solve_documents(database.solves(unrelated.id)), other_children);
+        CHECK_EQ(to_csv(database.solves()), csv_before);
+        CHECK_EQ(database.summary().dump(0), summary_before);
+        const auto records = database.experiments();
+        REQUIRE(records.size() == 2);
+        for (const auto& row : records) {
+            CHECK_EQ(row.to_json().dump(0),
+                     row.id == experiment.id ? experiment.to_json().dump(0) : unrelated.to_json().dump(0));
+        }
+    }
+}
+
+ABYSS_TEST(database_experiment_upsert_preserves_children_after_reopening) {
+    const auto path = scratch_database("abyss-test-upsert.db");
+    auto experiment = sample_experiment("exp-resume");
+    experiment.status = "partial";
+    const auto first = sample_solve(experiment.id, "R U", 12);
+    const auto next = sample_solve(experiment.id, "L2 D", 24);
+    {
+        Database database = Database::open(path);
+        database.record(experiment);
+        database.record(first);
+    }
+    {
+        Database database = Database::open(path);
+        experiment.status = "complete";
+        database.record(experiment);
+        database.record(next);
+        database.record(experiment);
+    }
+    {
+        Database database = Database::open(path);
+        CHECK_EQ(database.schema_version(), kSchemaVersion);
+        CHECK_EQ(database.count("experiments"), static_cast<std::uint64_t>(1));
+        CHECK_EQ(solve_documents(database.solves(experiment.id)),
+                 solve_documents(std::vector<SolveRecord>{first, next}));
+        const auto experiments = database.experiments();
+        REQUIRE(experiments.size() == 1);
+        CHECK_EQ(experiments[0].to_json().dump(0), experiment.to_json().dump(0));
+        // Foreign keys still apply; preserving rows is not accomplished by
+        // weakening the integrity constraint.
+        bool threw = false;
+        try {
+            database.record(sample_solve("missing-parent", "U", 1));
+        } catch (const DatabaseError&) {
+            threw = true;
+        }
+        CHECK(threw);
+        CHECK_EQ(database.count("solves"), static_cast<std::uint64_t>(2));
+    }
+    remove_database(path);
 }

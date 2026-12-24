@@ -132,10 +132,17 @@ int Database::schema_version() const {
 }
 
 void Database::record(const Experiment& experiment) {
+    // REPLACE deletes the existing parent row and triggers ON DELETE CASCADE
+    // on its solves. Update the row in place instead.
     Statement statement(impl_->handle,
-                        "INSERT OR REPLACE INTO experiments (id, name, kind, algorithm, metric, seed, "
+                        "INSERT INTO experiments (id, name, kind, algorithm, metric, seed, "
                         "software_version, environment, started_at, duration_seconds, status, config_json, "
-                        "result_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                        "result_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                        "ON CONFLICT(id) DO UPDATE SET name=excluded.name, kind=excluded.kind, "
+                        "algorithm=excluded.algorithm, metric=excluded.metric, seed=excluded.seed, "
+                        "software_version=excluded.software_version, environment=excluded.environment, "
+                        "started_at=excluded.started_at, duration_seconds=excluded.duration_seconds, "
+                        "status=excluded.status, config_json=excluded.config_json, result_json=excluded.result_json");
     statement.bind(1, experiment.id);
     statement.bind(2, experiment.name);
     statement.bind(3, experiment.kind);

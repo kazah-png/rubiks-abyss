@@ -42,7 +42,7 @@ public:
     [[nodiscard]] const std::string& path() const noexcept;
     [[nodiscard]] int schema_version() const;
 
-    //! Inserts an experiment record. Duplicate ids replace the previous row.
+    //! Inserts or updates experiment metadata by id, preserving existing solve rows.
     void record(const Experiment& experiment);
     //! Inserts a solve row (the experiment must already exist or be inserted by the caller).
     void record(const SolveRecord& solve);

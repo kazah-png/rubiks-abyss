@@ -59,6 +59,13 @@ enabled on open.
 | `config_json` | TEXT | full configuration |
 | `result_json` | TEXT | aggregates, including the problem distribution |
 
+Re-recording an existing experiment ID updates all non-key columns in place.
+Previously recorded solves remain linked, in their original order, and continue
+to appear in aggregates and exports. A new experiment must use a distinct ID;
+an update does not clear a prior campaign's solves. Foreign-key enforcement
+and the schema's explicit-delete cascade remain enabled. This requires no schema
+migration and does not restore rows deleted by older versions.
+
 ### `solves`
 
 One row per solver run: `experiment_id` (FK), `state_hex`, `state_facelets`,

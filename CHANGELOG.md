@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+* Experiment updates now use an in-place SQLite upsert instead of replacing
+  the parent row, which previously deleted its solves through the foreign-key
+  cascade. Repeated metadata updates and resumed experiments preserve recorded
+  results, aggregates and exports without a schema migration.
+
 * Facelet conversion enforces the fixed URFDLB centre colours and unique
   corner/edge inventories. Balanced colour counts no longer allow swapped
   centres to masquerade as a solved cube or duplicate pieces to convert.
