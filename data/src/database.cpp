@@ -57,7 +57,13 @@ public:
     }
     [[nodiscard]] std::string text(int column) const {
         const auto* value = sqlite3_column_text(statement_, column);
-        return value == nullptr ? std::string() : std::string(reinterpret_cast<const char*>(value));
+        if (value == nullptr) {
+            return {};
+        }
+        // Query the byte count after requesting UTF-8, as SQLite specifies.
+        // TEXT can contain NULs before its terminating byte.
+        const int bytes = sqlite3_column_bytes(statement_, column);
+        return std::string(reinterpret_cast<const char*>(value), static_cast<std::size_t>(bytes));
     }
     [[nodiscard]] std::int64_t integer(int column) const { return sqlite3_column_int64(statement_, column); }
     [[nodiscard]] double real(int column) const { return sqlite3_column_double(statement_, column); }

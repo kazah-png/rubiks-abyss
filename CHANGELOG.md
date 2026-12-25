@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+* SQLite text reads now use the returned UTF-8 byte count rather than
+  a C-string terminator. Embedded NULs no longer truncate stored metadata,
+  identifiers or algorithm labels in retrieved records, aggregates and exports.
+
 * Experiment updates now use an in-place SQLite upsert instead of replacing
   the parent row, which previously deleted its solves through the foreign-key
   cascade. Repeated metadata updates and resumed experiments preserve recorded

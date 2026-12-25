@@ -39,7 +39,10 @@ a file-format requirement.
 
 SQLite, schema version 1 (`data/schema/schema.sql`, embedded at configure time so the
 DDL has exactly one source of truth). `PRAGMA journal_mode = WAL` and foreign keys are
-enabled on open.
+enabled on open. Text retrieval preserves SQLite's returned UTF-8 byte length,
+including embedded NULs and empty strings. This avoids silently truncating
+previously stored labels and identifiers when reading or exporting records.
+Normal generated identifiers and cube-state formats remain unchanged.
 
 ### `experiments`
 

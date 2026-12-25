@@ -290,3 +290,49 @@ ABYSS_TEST(database_experiment_upsert_preserves_children_after_reopening) {
     }
     remove_database(path);
 }
+
+ABYSS_TEST(database_reads_complete_text_after_reopening) {
+    const auto path = scratch_database("abyss-test-text.db");
+    const std::string prefix = "experiment";
+    auto first = sample_experiment(prefix + std::string("\0one", 4));
+    auto second = sample_experiment(prefix + std::string("\0two", 4));
+    first.started_at = second.started_at = "2026-12-25T00:00:00Z";
+    first.name = std::string("\0label\0", 7);
+    first.environment = std::string("linux\0compiler", 14);
+    first.seed = std::string("42\0", 3);
+    second.name.clear();
+    second.environment = "UTF-8: \xc3\xb1\xe2\x82\xac\xf0\x9f\x8c\x8d";
+    auto a = sample_solve(first.id, "R U", 5);
+    auto b = sample_solve(second.id, "F2 U", 8);
+    a.algorithm = std::string("fixture\0one", 11);
+    b.algorithm = std::string("fixture\0two", 11);
+    a.metric = std::string("HTM\0", 4);
+    b.status = std::string("\0status", 7);
+    {
+        Database database = Database::open(path);
+        database.record(first);
+        database.record(second);
+        database.record(a);
+        database.record(b);
+    }
+    {
+        Database database = Database::open(path);
+        const auto experiments = database.experiments();
+        REQUIRE(experiments.size() == 2);
+        CHECK_EQ(experiments[0].to_json().dump(0), second.to_json().dump(0));
+        CHECK_EQ(experiments[1].to_json().dump(0), first.to_json().dump(0));
+        CHECK_EQ(solve_documents(database.solves()), solve_documents(std::vector<SolveRecord>{a, b}));
+        CHECK_EQ(solve_documents(database.solves(first.id)), solve_documents(std::vector<SolveRecord>{a}));
+        CHECK_EQ(solve_documents(database.solves(second.id)), solve_documents(std::vector<SolveRecord>{b}));
+        CHECK_EQ(to_csv(database.solves()), to_csv(std::vector<SolveRecord>{a, b}));
+        const auto summary = database.summary();
+        const auto* rows = summary.find("algorithms");
+        REQUIRE(rows != nullptr);
+        REQUIRE(rows->size() == 2);
+        CHECK_EQ(rows->items()[0].string_at("algorithm"), a.algorithm);
+        CHECK_EQ(rows->items()[1].string_at("algorithm"), b.algorithm);
+        CHECK_EQ(rows->items()[0].int_at("runs"), 1);
+        CHECK_EQ(rows->items()[1].int_at("runs"), 1);
+    }
+    remove_database(path);
+}
