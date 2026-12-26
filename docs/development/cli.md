@@ -109,6 +109,16 @@ abyss analyze --db runs.db --json
 abyss export --db runs.db --table solves --format csv --out solves.csv
 ```
 
+The aggregate report includes `mean_length`, `median_length`, minimum and
+maximum solution length, `mean_seconds`, `median_seconds`, total runs and
+verified count for each stored algorithm label. Both medians sort their own
+numeric column and average the two middle values when the number of rows
+is even. Like the existing means, they describe **all** stored solve rows
+(including unverified ones), not just verified successes as in a successful
+benchmark batch. There is no 1,000-row retrieval cap, no migration, and an
+empty store has an empty algorithm list. The text report shows the same
+medians rounded to two decimal places.
+
 ## `replay`
 
 ```bash

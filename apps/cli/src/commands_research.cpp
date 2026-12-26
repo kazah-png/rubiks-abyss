@@ -430,14 +430,15 @@ CommandResult run_analyze(const Arguments& arguments, const Settings& settings) 
         const auto* rows = summary.find("algorithms");
         if (rows != nullptr && rows->size() > 0) {
             print_line("");
-            print_line("algorithm                 runs   mean len  min  max   mean s   verified");
+            print_line("algorithm                 runs   mean len median len  min  max   mean s  median s   verified");
             for (const auto& row : rows->items()) {
                 std::ostringstream line;
                 line << std::left << std::setw(25) << row.string_at("algorithm") << std::right << std::setw(5)
                      << row.int_at("runs") << std::setw(10) << std::fixed << std::setprecision(2)
-                     << row.number_at("mean_length") << std::setw(5) << row.int_at("min_length") << std::setw(5)
-                     << row.int_at("max_length") << std::setw(10) << row.number_at("mean_seconds") << std::setw(10)
-                     << row.int_at("verified");
+                     << row.number_at("mean_length") << std::setw(11) << row.number_at("median_length") << std::setw(5)
+                     << row.int_at("min_length") << std::setw(5) << row.int_at("max_length") << std::setw(10)
+                     << row.number_at("mean_seconds") << std::setw(10) << row.number_at("median_seconds")
+                     << std::setw(10) << row.int_at("verified");
                 print_line(line.str());
             }
         }

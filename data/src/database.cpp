@@ -281,10 +281,22 @@ json::Value Database::summary() const {
     summary["states"] = static_cast<std::size_t>(count("states"));
 
     json::Value per_algorithm = json::Value::array();
+    // Rank each numeric column independently, within the full algorithm
+    // group. Select the two middle ranks (one for odd-sized groups) in the
+    // same aggregate statement as the existing statistics. SQLite 3.45
+    // supports window functions; no optional percentile extension or limited
+    // materialisation through solves() is required.
     Statement statement(impl_->handle,
+                        "WITH ranked AS (SELECT algorithm, solution_length, elapsed_seconds, verified, "
+                        "COUNT(*) OVER (PARTITION BY algorithm) AS n, "
+                        "ROW_NUMBER() OVER (PARTITION BY algorithm ORDER BY solution_length) AS length_rank, "
+                        "ROW_NUMBER() OVER (PARTITION BY algorithm ORDER BY elapsed_seconds) AS time_rank "
+                        "FROM solves) "
                         "SELECT algorithm, COUNT(*), AVG(solution_length), MIN(solution_length), "
-                        "MAX(solution_length), AVG(elapsed_seconds), SUM(verified) FROM solves "
-                        "GROUP BY algorithm ORDER BY algorithm");
+                        "MAX(solution_length), AVG(elapsed_seconds), SUM(verified), "
+                        "AVG(CASE WHEN length_rank IN ((n-1)/2+1, n/2+1) THEN solution_length END), "
+                        "AVG(CASE WHEN time_rank IN ((n-1)/2+1, n/2+1) THEN elapsed_seconds END) "
+                        "FROM ranked GROUP BY algorithm ORDER BY algorithm");
     while (statement.step()) {
         json::Value row = json::Value::object();
         row["algorithm"] = statement.text(0);
@@ -294,6 +306,8 @@ json::Value Database::summary() const {
         row["max_length"] = static_cast<std::size_t>(statement.integer(4));
         row["mean_seconds"] = statement.real(5);
         row["verified"] = static_cast<std::size_t>(statement.integer(6));
+        row["median_length"] = statement.real(7);
+        row["median_seconds"] = statement.real(8);
         per_algorithm.push(std::move(row));
     }
     summary["algorithms"] = std::move(per_algorithm);

@@ -54,7 +54,7 @@ public:
                                                   std::size_t limit = 1000) const;
     [[nodiscard]] std::uint64_t count(const std::string& table) const;
 
-    //! Aggregate report: counts, mean/median solution length and timing per algorithm.
+    //! Aggregate report over all solve rows: counts, mean/median length and seconds per algorithm.
     [[nodiscard]] json::Value summary() const;
 
 private:

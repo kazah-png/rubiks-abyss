@@ -3,8 +3,12 @@
 //
 // The experiment store: schema creation, round-tripping records, aggregates, CSV.
 
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
+#include <map>
+#include <numeric>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -333,6 +337,94 @@ ABYSS_TEST(database_reads_complete_text_after_reopening) {
         CHECK_EQ(rows->items()[1].string_at("algorithm"), b.algorithm);
         CHECK_EQ(rows->items()[0].int_at("runs"), 1);
         CHECK_EQ(rows->items()[1].int_at("runs"), 1);
+    }
+    remove_database(path);
+}
+
+ABYSS_TEST(database_summary_medians_use_every_record_and_independent_orderings) {
+    const auto path = scratch_database("abyss-test-medians.db");
+    const auto experiment = sample_experiment("median-fixture");
+    using Observation = std::pair<std::int64_t, double>;
+    std::map<std::string, std::vector<Observation>> groups{
+        {"", {{3, 0.125}}},
+        {"even", {{31, 0.25}, {1, 16.0}, {8, 2.0}, {3, 4.0}}},
+        {"odd", {{30, 0.25}, {2, 8.0}, {5, 2.0}, {7, 4.0}, {5, 1.0}}},
+        {std::string("same\0a", 6), {{0, 0.0}, {1, 0.125}}},
+        {std::string("same\0b", 6), {{12, 0.5}, {12, 0.5}, {12, 0.5}}},
+        {"large", {}},
+    };
+    // More rows than the public solves() retrieval limit, with different
+    // orderings for length and timing and many repeated rank values.
+    for (std::size_t i = 0; i < 1026; ++i) {
+        groups["large"].emplace_back(static_cast<std::int64_t>((i * 17) % 37),
+                                     static_cast<double>((i * 67) % 101) / 8.0);
+    }
+    const auto seed = sample_solve(experiment.id, "R U", 5);
+    std::vector<SolveRecord> rows;
+    std::map<std::string, std::size_t> verified;
+    for (const auto& [algorithm, observations] : groups) {
+        for (std::size_t i = 0; i < observations.size(); ++i) {
+            // Deliberately constructed aggregate records; these lengths
+            // and timings are not measurements of the fixture solution.
+            auto record = seed;
+            record.algorithm = algorithm;
+            record.solution_length = observations[i].first;
+            record.elapsed_seconds = observations[i].second;
+            record.verified = i % 3 != 0;
+            record.status = record.verified ? "solved" : "unverified";
+            verified[algorithm] += static_cast<std::size_t>(record.verified);
+            rows.push_back(std::move(record));
+        }
+    }
+    std::mt19937 rng(62401);
+    std::shuffle(rows.begin(), rows.end(), rng);
+    {
+        Database database = Database::open(path);
+        const auto empty = database.summary();
+        REQUIRE(empty.find("algorithms") != nullptr);
+        CHECK_EQ(empty.find("algorithms")->size(), static_cast<std::size_t>(0));
+        database.record(experiment);
+        for (const auto& record : rows) {
+            database.record(record);
+        }
+    }
+    {
+        Database database = Database::open(path);
+        const auto summary = database.summary();
+        CHECK_EQ(summary.int_at("solves"), static_cast<std::int64_t>(rows.size()));
+        const auto* algorithms = summary.find("algorithms");
+        REQUIRE(algorithms != nullptr);
+        REQUIRE(algorithms->size() == groups.size());
+        std::size_t position = 0;
+        for (const auto& [name, observations] : groups) {
+            const auto& row = algorithms->items()[position++];
+            CHECK_EQ(row.string_at("algorithm"), name);
+            CHECK_EQ(row.int_at("runs"), static_cast<std::int64_t>(observations.size()));
+            CHECK_EQ(row.int_at("verified"), static_cast<std::int64_t>(verified.at(name)));
+            std::vector<double> lengths, seconds;
+            for (const auto& [length, elapsed] : observations) {
+                lengths.push_back(static_cast<double>(length));
+                seconds.push_back(elapsed);
+            }
+            std::sort(lengths.begin(), lengths.end());
+            std::sort(seconds.begin(), seconds.end());
+            const auto middle = [](const std::vector<double>& sorted) {
+                const auto n = sorted.size();
+                return (sorted[(n - 1) / 2] + sorted[n / 2]) / 2.0;
+            };
+            REQUIRE(row.find("median_length") != nullptr);
+            REQUIRE(row.find("median_seconds") != nullptr);
+            CHECK_NEAR(row.number_at("median_length"), middle(lengths), 1e-12);
+            CHECK_NEAR(row.number_at("median_seconds"), middle(seconds), 1e-12);
+            CHECK_NEAR(row.number_at("mean_length"),
+                       std::accumulate(lengths.begin(), lengths.end(), 0.0) / static_cast<double>(lengths.size()),
+                       1e-12);
+            CHECK_NEAR(row.number_at("mean_seconds"),
+                       std::accumulate(seconds.begin(), seconds.end(), 0.0) / static_cast<double>(seconds.size()),
+                       1e-12);
+            CHECK_EQ(row.int_at("min_length"), static_cast<std::int64_t>(lengths.front()));
+            CHECK_EQ(row.int_at("max_length"), static_cast<std::int64_t>(lengths.back()));
+        }
     }
     remove_database(path);
 }

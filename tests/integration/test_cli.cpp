@@ -236,6 +236,18 @@ ABYSS_TEST(cli_benchmark_records_reproducible_runs) {
     const abyss::json::Value summary = parse_json(analyze.output);
     CHECK_EQ(summary.int_at("experiments"), 1);
     CHECK_EQ(summary.int_at("solves"), 3);
+    const auto* algorithms = summary.find("algorithms");
+    REQUIRE(algorithms != nullptr);
+    REQUIRE(algorithms->size() == 1);
+    const auto& aggregate = algorithms->items()[0];
+    REQUIRE(aggregate.find("median_length") != nullptr);
+    REQUIRE(aggregate.find("median_seconds") != nullptr);
+    CHECK_NEAR(aggregate.number_at("median_length"), results->items()[0].number_at("median_length"), 1e-9);
+    CHECK(aggregate.number_at("median_seconds") >= 0.0);
+    const CliRun table = run_cli("analyze --db " + quote(database));
+    CHECK_EQ(table.exit_code, 0);
+    CHECK(table.output.find("median len") != std::string::npos);
+    CHECK(table.output.find("median s") != std::string::npos);
 
     const CliRun export_csv = run_cli("export --db " + quote(database) + " --table solves --format csv");
     CHECK_EQ(export_csv.exit_code, 0);

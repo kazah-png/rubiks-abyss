@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+* Database analysis now includes per-algorithm median solution length and
+  elapsed time in JSON and text, from the complete stored population rather
+  than a limited retrieval. Independent numeric ranks handle odd/even groups,
+  repeated values and separate algorithm labels without a schema migration.
+
 * SQLite text reads now use the returned UTF-8 byte count rather than
   a C-string terminator. Embedded NULs no longer truncate stored metadata,
   identifiers or algorithm labels in retrieved records, aggregates and exports.
