@@ -7,6 +7,7 @@
 #include <iostream>
 #include <map>
 #include <numeric>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -461,9 +462,9 @@ CommandResult run_export(const Arguments& arguments, const Settings& settings) {
         std::string payload;
         if (format == "csv") {
             if (table == "solves") {
-                payload = data::to_csv(database.solves("", 100000));
+                payload = data::to_csv(database.solves("", std::nullopt));
             } else if (table == "experiments") {
-                payload = data::to_csv(database.experiments(100000));
+                payload = data::to_csv(database.experiments(std::nullopt));
             } else {
                 result.code = ExitCode::Usage;
                 result.message = "--table must be solves or experiments";
@@ -472,11 +473,11 @@ CommandResult run_export(const Arguments& arguments, const Settings& settings) {
         } else if (format == "json") {
             json::Value list = json::Value::array();
             if (table == "solves") {
-                for (const auto& record : database.solves("", 100000)) {
+                for (const auto& record : database.solves("", std::nullopt)) {
                     list.push(record.to_json());
                 }
             } else if (table == "experiments") {
-                for (const auto& record : database.experiments(100000)) {
+                for (const auto& record : database.experiments(std::nullopt)) {
                     list.push(record.to_json());
                 }
             } else {
@@ -499,11 +500,22 @@ CommandResult run_export(const Arguments& arguments, const Settings& settings) {
                 return result;
             }
             file << payload;
+            file.close();
+            if (!file) {
+                result.code = ExitCode::Failure;
+                result.message = "cannot finish writing '" + *out + "'";
+                return result;
+            }
             if (!settings.quiet) {
                 print_line("wrote " + std::to_string(payload.size()) + " bytes to " + *out);
             }
         } else {
-            std::cout << payload;
+            std::cout << payload << std::flush;
+            if (!std::cout) {
+                result.code = ExitCode::Failure;
+                result.message = "cannot finish writing export";
+                return result;
+            }
         }
     } catch (const std::exception& exception) {
         result.code = ExitCode::Failure;

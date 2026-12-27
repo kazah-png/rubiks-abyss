@@ -4,6 +4,7 @@
 #include "abyss/data/database.hpp"
 
 #include <filesystem>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
@@ -76,6 +77,16 @@ private:
     sqlite3* database_ = nullptr;
     sqlite3_stmt* statement_ = nullptr;
 };
+
+// SQLite interprets a negative LIMIT as unlimited. Only an explicit nullopt
+// should request that form, never an overflowing size_t conversion.
+std::int64_t sqlite_limit(std::optional<std::size_t> limit) {
+    if (!limit.has_value()) {
+        return -1;
+    }
+    return std::in_range<std::int64_t>(*limit) ? static_cast<std::int64_t>(*limit)
+                                               : std::numeric_limits<std::int64_t>::max();
+}
 
 void execute(sqlite3* database, const char* sql) {
     char* message = nullptr;
@@ -197,12 +208,12 @@ void Database::remember_state(const std::string& hex, const std::string& facelet
     statement.step();
 }
 
-std::vector<Experiment> Database::experiments(std::size_t limit) const {
+std::vector<Experiment> Database::experiments(std::optional<std::size_t> limit) const {
     Statement statement(impl_->handle,
                         "SELECT id, name, kind, algorithm, metric, seed, software_version, environment, started_at, "
                         "duration_seconds, status, config_json, result_json FROM experiments "
                         "ORDER BY started_at DESC, id DESC LIMIT ?");
-    statement.bind(1, static_cast<std::int64_t>(limit));
+    statement.bind(1, sqlite_limit(limit));
     std::vector<Experiment> records;
     while (statement.step()) {
         Experiment record;
@@ -224,7 +235,7 @@ std::vector<Experiment> Database::experiments(std::size_t limit) const {
     return records;
 }
 
-std::vector<SolveRecord> Database::solves(const std::string& experiment_id, std::size_t limit) const {
+std::vector<SolveRecord> Database::solves(const std::string& experiment_id, std::optional<std::size_t> limit) const {
     const char* sql_with_filter =
         "SELECT experiment_id, state_hex, state_facelets, algorithm, metric, solution, solution_length, status, "
         "nodes_expanded, nodes_generated, heuristic_evaluations, elapsed_seconds, verified FROM solves "
@@ -238,7 +249,7 @@ std::vector<SolveRecord> Database::solves(const std::string& experiment_id, std:
     if (!experiment_id.empty()) {
         statement.bind(index++, experiment_id);
     }
-    statement.bind(index, static_cast<std::int64_t>(limit));
+    statement.bind(index, sqlite_limit(limit));
 
     std::vector<SolveRecord> records;
     while (statement.step()) {

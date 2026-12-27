@@ -6,8 +6,10 @@
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
+#include <limits>
 #include <map>
 #include <numeric>
+#include <optional>
 #include <random>
 #include <string>
 #include <vector>
@@ -427,4 +429,49 @@ ABYSS_TEST(database_summary_medians_use_every_record_and_independent_orderings) 
         }
     }
     remove_database(path);
+}
+
+ABYSS_TEST(database_explicit_unbounded_retrieval_preserves_default_and_filtered_limits) {
+    auto database = Database::open(":memory:");
+    auto experiment = sample_experiment("exp-first");
+    experiment.started_at = "2026-01-01T00:00:00Z";
+    database.record(experiment);
+    auto other = experiment;
+    other.id = "exp-other";
+    database.record(other);
+    for (int i = 0; i < 129; ++i) {
+        experiment.id = "extra-" + std::to_string(i);
+        database.record(experiment);
+    }
+    SolveRecord solve;
+    solve.experiment_id = "exp-first";
+    for (int i = 0; i < 1031; ++i) {
+        solve.solution_length = i;
+        database.record(solve);
+    }
+    solve.experiment_id = "exp-other";
+    database.record(solve);
+
+    CHECK_EQ(database.experiments().size(), std::size_t{100});
+    CHECK_EQ(database.solves().size(), std::size_t{1000});
+    CHECK(database.experiments(0).empty());
+    CHECK(database.solves("", 0).empty());
+    CHECK_EQ(database.experiments(1).size(), std::size_t{1});
+    CHECK_EQ(database.solves("", 1).size(), std::size_t{1});
+    CHECK_EQ(database.experiments(std::nullopt).size(), std::size_t{131});
+    const auto all = database.solves("", std::nullopt);
+    REQUIRE(all.size() == 1032);
+    for (std::size_t i = 0; i < 1031; ++i) {
+        CHECK_EQ(all[i].solution_length, static_cast<std::int64_t>(i));
+        CHECK_EQ(all[i].experiment_id, std::string("exp-first"));
+    }
+    CHECK_EQ(all.back().experiment_id, std::string("exp-other"));
+    const auto filtered = database.solves("exp-first", std::nullopt);
+    REQUIRE(filtered.size() == 1031);
+    CHECK_EQ(filtered.front().solution_length, 0);
+    CHECK_EQ(filtered.back().solution_length, 1030);
+    CHECK_EQ(database.solves("exp-first", 7).size(), std::size_t{7});
+    CHECK(database.solves("missing", std::nullopt).empty());
+    CHECK_EQ(database.experiments(std::numeric_limits<std::size_t>::max()).size(), std::size_t{131});
+    CHECK_EQ(database.solves("", std::numeric_limits<std::size_t>::max()).size(), std::size_t{1032});
 }

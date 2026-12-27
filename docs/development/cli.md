@@ -119,6 +119,11 @@ benchmark batch. There is no 1,000-row retrieval cap, no migration, and an
 empty store has an empty algorithm list. The text report shows the same
 medians rounded to two decimal places.
 
+Both CSV and JSON exports include the complete selected table, not a
+fixed maximum of 100,000 rows. Export still materializes its payload, so
+large exports require adequate memory. An output write/close error produces
+a failure exit code instead of a successful "wrote" message.
+
 ## `replay`
 
 ```bash

@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -49,9 +50,10 @@ public:
     //! Stores a canonical state for later reuse by datasets and regression tests.
     void remember_state(const std::string& hex, const std::string& facelets, const std::string& source);
 
-    [[nodiscard]] std::vector<Experiment> experiments(std::size_t limit = 100) const;
+    //! Bounded retrieval by default; std::nullopt explicitly requests all rows.
+    [[nodiscard]] std::vector<Experiment> experiments(std::optional<std::size_t> limit = 100) const;
     [[nodiscard]] std::vector<SolveRecord> solves(const std::string& experiment_id = {},
-                                                  std::size_t limit = 1000) const;
+                                                  std::optional<std::size_t> limit = 1000) const;
     [[nodiscard]] std::uint64_t count(const std::string& table) const;
 
     //! Aggregate report over all solve rows: counts, mean/median length and seconds per algorithm.

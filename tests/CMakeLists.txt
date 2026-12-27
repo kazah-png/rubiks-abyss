@@ -53,7 +53,7 @@ endif()
 file(GLOB ABYSS_INTEGRATION_TESTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/integration/*.cpp")
 if(ABYSS_INTEGRATION_TESTS AND TARGET abyss_cli)
     abyss_add_test(abyss_integration_tests ${ABYSS_INTEGRATION_TESTS})
-    target_link_libraries(abyss_integration_tests PRIVATE abyss::algorithms abyss::data abyss::discovery)
+    target_link_libraries(abyss_integration_tests PRIVATE abyss::algorithms abyss::data abyss::discovery abyss_sqlite)
     target_compile_definitions(abyss_integration_tests PRIVATE
         ABYSS_CLI_PATH="$<TARGET_FILE:abyss_cli>")
 endif()

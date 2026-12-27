@@ -19,8 +19,10 @@
 #include "abyss/core/scramble.hpp"
 #include "abyss/core/serialization.hpp"
 #include "abyss/core/validation.hpp"
+#include "abyss/data/database.hpp"
 #include "abyss/json.hpp"
 #include "abyss_test.hpp"
+#include "sqlite3.h"
 
 #if !defined(_WIN32)
 #include <sys/wait.h>
@@ -343,5 +345,88 @@ ABYSS_TEST(cli_facelet_validation_rejects_structural_layout_errors) {
     for (const auto& state : {corners, edges}) {
         const auto text = abyss::core::to_facelet_string(abyss::core::to_facelet(state));
         CHECK_EQ(run_cli("validate --state " + text + " --json").exit_code, 2);
+    }
+}
+
+ABYSS_TEST(cli_exports_every_row_beyond_the_old_fixed_limit) {
+    // Build an inert store through the production schema, then insert in
+    // bulk using the vendored SQLite rather than 200,002 fsync transactions.
+    const std::string database = (std::filesystem::temp_directory_path() / "abyss-cli-complete-export.db").string();
+    const std::string output = database + ".export";
+    std::error_code error;
+    for (const auto& path : {database, database + "-wal", database + "-shm", output}) {
+        std::filesystem::remove(path, error);
+    }
+    {
+        const auto created = abyss::data::Database::open(database);
+        REQUIRE(created.schema_version() == abyss::data::kSchemaVersion);
+    }
+    sqlite3* handle = nullptr;
+    const int opened = sqlite3_open_v2(database.c_str(), &handle, SQLITE_OPEN_READWRITE, nullptr);
+    if (opened != SQLITE_OK) {
+        sqlite3_close(handle);
+        ABYSS_FAIL("cannot open test fixture");
+    }
+    const int inserted = sqlite3_exec(
+        handle,
+        "WITH RECURSIVE seq(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM seq WHERE i<100000) "
+        "INSERT INTO experiments SELECT printf('exp-%06d',i),'fixture','solve','synthetic','HTM','seed',"
+        "'1','local','2026-01-01T00:00:00Z',0.0,'solved','{}','{}' FROM seq; "
+        "WITH RECURSIVE seq(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM seq WHERE i<100000) "
+        "INSERT INTO solves (experiment_id,state_hex,state_facelets,algorithm,metric,solution,solution_length,"
+        "status,nodes_expanded,nodes_generated,heuristic_evaluations,elapsed_seconds,verified) "
+        "SELECT printf('exp-%06d',i),'state','faces','synthetic','HTM','',i,'solved',i,i,i,0.0,1 FROM seq;",
+        nullptr,
+        nullptr,
+        nullptr);
+    const int closed = sqlite3_close(handle);
+    REQUIRE(inserted == SQLITE_OK);
+    REQUIRE(closed == SQLITE_OK);
+
+    for (const std::string table : {"experiments", "solves"}) {
+        const bool experiments = table == "experiments";
+        for (const std::string format : {"csv", "json"}) {
+            const auto run = run_cli("export --db " + quote(database) + " --table " + table + " --format " + format +
+                                     " --out " + quote(output) + " --quiet");
+            REQUIRE(run.exit_code == 0);
+            std::ifstream file(output, std::ios::binary);
+            REQUIRE(file.good());
+            std::string line;
+            std::size_t rows = 0;
+            if (format == "csv") {
+                REQUIRE(static_cast<bool>(std::getline(file, line)));
+            }
+            const std::string field = experiments ? "\"id\": \"" : "\"experiment_id\": \"";
+            bool ordered = true;
+            while (std::getline(file, line)) {
+                if (format == "json" && line.find(field) == std::string::npos) {
+                    continue;
+                }
+                if (rows > 100000) {
+                    ordered = false;
+                    break;
+                }
+                const auto digits = std::to_string(experiments ? 100000 - rows : rows);
+                const std::string id = "exp-" + std::string(6 - digits.size(), '0') + digits;
+                ordered = ordered && (format == "csv" ? line.starts_with(id + ",")
+                                                      : line.find(field + id + "\"") != std::string::npos);
+                ++rows;
+            }
+            CHECK(ordered);
+            CHECK_EQ(rows, std::size_t{100001});
+        }
+    }
+
+    // The full payload is still materialized before publication, so a failed
+    // final close cannot honestly be reported as a successful export.
+#if defined(__linux__)
+    if (std::filesystem::exists("/dev/full")) {
+        const auto failed = run_cli("export --db " + quote(database) + " --table solves --format csv --out /dev/full");
+        CHECK(failed.exit_code != 0);
+        CHECK(failed.output.find("wrote ") == std::string::npos);
+    }
+#endif
+    for (const auto& path : {database, database + "-wal", database + "-shm", output}) {
+        std::filesystem::remove(path, error);
     }
 }

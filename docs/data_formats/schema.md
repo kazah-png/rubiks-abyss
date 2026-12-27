@@ -103,6 +103,15 @@ abyss export --db runs.db --table experiments --format json --out experiments.js
 abyss export --db runs.db --table solves --format csv --out solves.csv
 ```
 
+Both formats export every row of the selected table, in the existing stable
+order (experiments by descending start time and ID; solves by ascending
+insertion ID). There is no silent 100,000-row cap. Export currently
+materializes the selected records and payload in memory; very large exports
+therefore require sufficient memory. A failed final write or close is an
+error, not a successful export. The bounded C++ retrieval defaults (100
+experiments, 1,000 solves) are unchanged; pass `std::nullopt` explicitly
+to request all rows.
+
 CSV columns for solves: `experiment_id, algorithm, metric, status, solution_length,
 nodes_expanded, nodes_generated, heuristic_evaluations, elapsed_seconds, verified,
 state_hex, solution`. Values containing commas or quotes are quoted per RFC 4180.

@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+* CSV and JSON export no longer silently stop at 100,000 rows. An explicit
+  unbounded database retrieval retains the existing sorted order, while
+  the default bounded query APIs stay unchanged. Failed final output writes
+  or closes now return failure instead of reporting a successful export.
+
 * Database analysis now includes per-algorithm median solution length and
   elapsed time in JSON and text, from the complete stored population rather
   than a limited retrieval. Independent numeric ranks handle odd/even groups,
