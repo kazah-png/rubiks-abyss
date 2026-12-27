@@ -2,6 +2,7 @@
 // Copyright 2026 Rubik's Abyss contributors
 
 #include <algorithm>
+#include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -9,6 +10,7 @@
 #include <numeric>
 #include <optional>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -49,6 +51,38 @@ const std::vector<std::string_view> kExportFlags = {"--db", "--table", "--format
 
 const std::vector<std::string_view> kDiscoverFlags = {
     "--hypothesis", "--samples", "--candidates", "--json", "--db", "--seed", "--quiet", "--cache-dir"};
+
+// Reject accidental self-overwrite before opening the export destination.
+// A database can be reached through a different spelling, symlink or hard
+// link, and SQLite may keep live state outside the main file. Check both
+// the supplied and resolved database names, even for absent sidecars.
+bool export_aliases_database(const std::string& output, const std::string& database) {
+    namespace fs = std::filesystem;
+    if (database == ":memory:" || database.empty()) {
+        return false;
+    }
+    const fs::path destination = fs::absolute(fs::path(output));
+    const fs::path resolved_destination = fs::weakly_canonical(destination);
+    const bool destination_exists = fs::exists(destination);
+    // weakly_canonical cannot resolve a dangling link to an absent
+    // sidecar. Do not follow such an output link on creation.
+    if (!destination_exists && fs::is_symlink(fs::symlink_status(destination))) {
+        throw std::runtime_error("export output is a dangling symbolic link");
+    }
+    const fs::path supplied = fs::absolute(fs::path(database));
+    const fs::path resolved = fs::weakly_canonical(supplied);
+    for (const auto& base : {supplied, resolved}) {
+        for (const auto* suffix : {"", "-wal", "-shm", "-journal"}) {
+            auto protected_path = base;
+            protected_path += suffix;
+            if (resolved_destination == fs::weakly_canonical(protected_path) ||
+                (destination_exists && fs::exists(protected_path) && fs::equivalent(destination, protected_path))) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
 
 struct BatchOutcome {
     std::string algorithm;
@@ -457,8 +491,20 @@ CommandResult run_export(const Arguments& arguments, const Settings& settings) {
     }
     const std::string table = arguments.value_or("--table", "solves");
     const std::string format = arguments.value_or("--format", "json");
+    const auto out = arguments.value("--out");
+    const std::string database_path = effective_database_path(settings);
+    const auto aliases_database = [&] {
+        return out.has_value() && !out->empty() && export_aliases_database(*out, database_path);
+    };
     try {
-        data::Database database = data::Database::open(effective_database_path(settings));
+        // Check before creating/opening the source, then again before writing
+        // because opening SQLite can make a previously absent sidecar exist.
+        if (aliases_database()) {
+            result.code = ExitCode::Failure;
+            result.message = "export output is the source database or one of its sidecar files";
+            return result;
+        }
+        data::Database database = data::Database::open(database_path);
         std::string payload;
         if (format == "csv") {
             if (table == "solves") {
@@ -492,7 +538,12 @@ CommandResult run_export(const Arguments& arguments, const Settings& settings) {
             return result;
         }
 
-        if (const auto out = arguments.value("--out"); out.has_value() && !out->empty()) {
+        if (out.has_value() && !out->empty()) {
+            if (aliases_database()) {
+                result.code = ExitCode::Failure;
+                result.message = "export output is the source database or one of its sidecar files";
+                return result;
+            }
             std::ofstream file(*out, std::ios::binary | std::ios::trunc);
             if (!file) {
                 result.code = ExitCode::Failure;

@@ -430,3 +430,100 @@ ABYSS_TEST(cli_exports_every_row_beyond_the_old_fixed_limit) {
         std::filesystem::remove(path, error);
     }
 }
+
+ABYSS_TEST(cli_export_refuses_source_database_and_sidecar_aliases) {
+    namespace fs = std::filesystem;
+    const auto root = fs::path(temp_database("abyss-export-alias-fixtures"));
+    REQUIRE(fs::create_directory(root));
+    struct Cleanup {
+        fs::path root;
+        ~Cleanup() {
+            std::error_code error;
+            fs::remove_all(root, error);
+        }
+    } cleanup{root};
+    const auto database = root / "runs.db";
+    {
+        auto store = abyss::data::Database::open(database.string());
+        REQUIRE(store.schema_version() == abyss::data::kSchemaVersion);
+        abyss::data::Experiment record;
+        record.id = "retained";
+        record.name = "export-fixture";
+        record.kind = "solve";
+        store.record(record);
+    }
+    const auto read_file = [](const fs::path& path) {
+        std::ifstream input(path, std::ios::binary);
+        REQUIRE(input.good());
+        std::ostringstream bytes;
+        bytes << input.rdbuf();
+        return bytes.str();
+    };
+    const auto original = read_file(database);
+    REQUIRE(!original.empty());
+    const auto refuse = [&](const fs::path& source, const fs::path& output) {
+        for (const std::string format : {"csv", "json"}) {
+            const auto run = run_cli("export --db " + quote(source.string()) + " --table experiments --format " +
+                                     format + " --out " + quote(output.string()));
+            CHECK(run.exit_code != 0);
+            CHECK(run.output.find("wrote ") == std::string::npos);
+            CHECK_EQ(read_file(database), original);
+        }
+    };
+    refuse(database, database);
+    refuse(database, root / "." / "runs.db");
+    const auto new_db = root / "not-yet-created.db";
+    refuse(new_db, new_db);
+    CHECK(!fs::exists(new_db));
+    for (const std::string suffix : {"-wal", "-shm", "-journal"}) {
+        const auto sidecar = fs::path(database.string() + suffix);
+        REQUIRE(!fs::exists(sidecar));
+        refuse(database, sidecar);
+        CHECK(!fs::exists(sidecar));
+        // A pre-existing sidecar must not be truncated, and rejection
+        // must happen before SQLite opens or recovers it.
+        {
+            std::ofstream file(sidecar, std::ios::binary);
+            file << "retained sidecar";
+            REQUIRE(file.good());
+        }
+        refuse(database, sidecar);
+        CHECK_EQ(read_file(sidecar), std::string("retained sidecar"));
+        REQUIRE(fs::remove(sidecar));
+    }
+    std::error_code error;
+    const auto hard = root / "hardlink.db";
+    fs::create_hard_link(database, hard, error);
+    if (!error) {
+        refuse(database, hard);
+        REQUIRE(fs::equivalent(database, hard));
+        REQUIRE(fs::remove(hard));
+    }
+    const auto symbolic = root / "symlink.db";
+    error.clear();
+    fs::create_symlink(database, symbolic, error);
+    if (!error) {
+        refuse(database, symbolic);
+        refuse(symbolic, database);
+        refuse(symbolic, fs::path(database.string() + "-wal"));
+        refuse(symbolic, fs::path(symbolic.string() + "-journal"));
+        REQUIRE(fs::is_symlink(symbolic));
+        REQUIRE(fs::remove(symbolic));
+        const auto missing_sidecar = fs::path(database.string() + "-journal");
+        REQUIRE(!fs::exists(missing_sidecar));
+        fs::create_symlink(missing_sidecar, symbolic, error);
+        REQUIRE(!error);
+        refuse(database, symbolic);
+        CHECK(!fs::exists(missing_sidecar));
+        CHECK(fs::is_symlink(symbolic));
+        REQUIRE(fs::remove(symbolic));
+    }
+    const auto output = root / "report.json";
+    const auto exported = run_cli("export --db " + quote(database.string()) +
+                                  " --table experiments --format json --out " + quote(output.string()));
+    REQUIRE(exported.exit_code == 0);
+    const auto document = parse_json(read_file(output));
+    REQUIRE(document.size() == 1);
+    CHECK_EQ(document.items()[0].string_at("id"), std::string("retained"));
+    CHECK_EQ(read_file(database), original);
+}

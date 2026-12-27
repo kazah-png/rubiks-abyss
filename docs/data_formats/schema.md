@@ -108,7 +108,12 @@ order (experiments by descending start time and ID; solves by ascending
 insertion ID). There is no silent 100,000-row cap. Export currently
 materializes the selected records and payload in memory; very large exports
 therefore require sufficient memory. A failed final write or close is an
-error, not a successful export. The bounded C++ retrieval defaults (100
+error, not a successful export. The `--out` path cannot be the source
+database or its WAL, shared-memory or rollback-journal sidecars, including
+existing aliases through symlinks or hard links. Dangling output symlinks
+are rejected. The command checks before
+opening SQLite and before writing the export; this is not a filesystem
+lock or protection against shell redirection. The bounded C++ retrieval defaults (100
 experiments, 1,000 solves) are unchanged; pass `std::nullopt` explicitly
 to request all rows.
 

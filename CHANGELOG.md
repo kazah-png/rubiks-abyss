@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+* File exports reject destinations that identify the source database or
+  its SQLite WAL, shared-memory and rollback-journal sidecars. Normalized
+  paths and existing file identities are checked before opening SQLite
+  and again before opening the destination, preventing accidental
+  truncation through relative paths, symlinks and hard links.
+
 * CSV and JSON export no longer silently stop at 100,000 rows. An explicit
   unbounded database retrieval retains the existing sorted order, while
   the default bounded query APIs stay unchanged. Failed final output writes

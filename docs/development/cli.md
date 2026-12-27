@@ -122,7 +122,14 @@ medians rounded to two decimal places.
 Both CSV and JSON exports include the complete selected table, not a
 fixed maximum of 100,000 rows. Export still materializes its payload, so
 large exports require adequate memory. An output write/close error produces
-a failure exit code instead of a successful "wrote" message.
+a failure exit code instead of a successful "wrote" message. The file
+destination must be separate from the source database and its SQLite
+`-wal`, `-shm` and `-journal` sidecars. The command checks normalized
+paths and existing filesystem identities (including hard links) before
+opening the database and again before writing the output. Dangling output
+symlinks are rejected rather than followed on creation. This prevents
+accidental source overwrite, not concurrent filesystem replacement or
+shell redirection (which happens before the command starts).
 
 ## `replay`
 
