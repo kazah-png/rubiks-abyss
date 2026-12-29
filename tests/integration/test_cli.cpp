@@ -56,7 +56,7 @@ int decode_status(int raw) {
 #endif
 }
 
-CliRun run_cli(const std::string& arguments) {
+CliRun run_cli(const std::string& arguments, const std::string& shell_setup = "") {
     static int counter = 0;
     const auto out_path = std::filesystem::temp_directory_path() /
                           ("abyss-cli-" + std::to_string(reinterpret_cast<std::uintptr_t>(&counter)) + "-" +
@@ -68,7 +68,8 @@ CliRun run_cli(const std::string& arguments) {
 #else
     const std::string prefix;
 #endif
-    const std::string command = prefix + quote(ABYSS_CLI_PATH) + " " + arguments + " > " + quote(out_path.string());
+    const std::string command = shell_setup + prefix + quote(ABYSS_CLI_PATH) + " " + arguments + " > " +
+                                quote(out_path.string()) + (shell_setup.empty() ? "" : " 2>&1");
     const int code = decode_status(std::system(command.c_str()));
     CliRun run;
     run.exit_code = code;
@@ -526,4 +527,131 @@ ABYSS_TEST(cli_export_refuses_source_database_and_sidecar_aliases) {
     REQUIRE(document.size() == 1);
     CHECK_EQ(document.items()[0].string_at("id"), std::string("retained"));
     CHECK_EQ(read_file(database), original);
+}
+
+ABYSS_TEST(cli_exports_stage_complete_payload_before_replacing_ordinary_file) {
+    namespace fs = std::filesystem;
+    const auto root = fs::path(temp_database("abyss-export-stage-fixtures"));
+    REQUIRE(fs::create_directory(root));
+    struct Cleanup {
+        fs::path root;
+        ~Cleanup() {
+            std::error_code error;
+            fs::remove_all(root, error);
+        }
+    } cleanup{root};
+    const auto database = root / "runs.db";
+    {
+        auto store = abyss::data::Database::open(database.string());
+        abyss::data::Experiment record;
+        record.id = "stage-fixture";
+        record.name = std::string(600000, 'x');
+        record.kind = "solve";
+        store.record(record);
+    }
+    const auto output = root / "report output";
+    const auto prior = std::string("retained old export");
+    const auto read_file = [](const fs::path& path) {
+        std::ifstream input(path, std::ios::binary);
+        REQUIRE(input.good());
+        std::ostringstream bytes;
+        bytes << input.rdbuf();
+        return bytes.str();
+    };
+    const auto write_prior = [&] {
+        std::ofstream file(output, std::ios::binary | std::ios::trunc);
+        file << prior;
+        file.close();
+        REQUIRE(file.good());
+    };
+    const auto no_stages = [&] {
+        for (const auto& entry : fs::directory_iterator(root)) {
+            CHECK(!entry.path().filename().string().starts_with(".abyss-export-"));
+        }
+    };
+    const auto command = [&](const std::string& format, const fs::path& path) {
+        return "export --db " + quote(database.string()) + " --table experiments --format " + format + " --out " +
+               quote(path.string());
+    };
+    for (const std::string format : {"csv", "json"}) {
+        write_prior();
+        const auto expected =
+            run_cli("export --db " + quote(database.string()) + " --table experiments --format " + format);
+        REQUIRE(expected.exit_code == 0);
+        REQUIRE(expected.output.size() > 600000);
+#if defined(__linux__)
+        // Ignore SIGXFSZ in the child so the kernel's short write is
+        // returned to the staged file stream and normal cleanup runs.
+        const auto failed = run_cli(command(format, output), "ulimit -f 256; trap '' XFSZ; ");
+        CHECK(failed.exit_code != 0);
+        CHECK(failed.output.find("wrote ") == std::string::npos);
+        if (failed.output.find("cannot finish staging export") == std::string::npos) {
+            ABYSS_FAIL("unexpected limited export result: " << failed.output);
+        }
+        CHECK_EQ(read_file(output), prior);
+        no_stages();
+        REQUIRE(fs::remove(output));
+        const auto absent_failed = run_cli(command(format, output), "ulimit -f 256; trap '' XFSZ; ");
+        CHECK(absent_failed.exit_code != 0);
+        CHECK(absent_failed.output.find("cannot finish staging export") != std::string::npos);
+        CHECK(!fs::exists(output));
+        no_stages();
+        write_prior();
+#endif
+        const auto alias = root / "other link";
+        std::error_code error;
+        fs::create_hard_link(output, alias, error);
+        const bool linked = !error;
+#if !defined(_WIN32)
+        const auto mode = fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read;
+        fs::permissions(output, mode, fs::perm_options::replace);
+#endif
+        const auto success = run_cli(command(format, output));
+        REQUIRE(success.exit_code == 0);
+        CHECK_EQ(read_file(output), expected.output);
+#if !defined(_WIN32)
+        CHECK_EQ(fs::status(output).permissions(), mode);
+#endif
+        if (linked) {
+            // Rename replaces the named entry rather than mutating its
+            // former inode, so independent hard links retain old bytes.
+            CHECK_EQ(read_file(alias), prior);
+            REQUIRE(!fs::equivalent(output, alias));
+            REQUIRE(fs::remove(alias));
+        }
+        no_stages();
+        REQUIRE(fs::remove(output));
+        REQUIRE(run_cli(command(format, output)).exit_code == 0);
+        CHECK_EQ(read_file(output), expected.output);
+        no_stages();
+    }
+
+    // Existing ordinary read-only files, symlinks and special entries
+    // must not be replaced or followed, even if directory access allows it.
+    write_prior();
+    const auto original_permissions = fs::status(output).permissions();
+    fs::permissions(
+        output, fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write, fs::perm_options::remove);
+    for (const std::string format : {"csv", "json"}) {
+        CHECK(run_cli(command(format, output)).exit_code != 0);
+        CHECK_EQ(read_file(output), prior);
+    }
+    fs::permissions(output, original_permissions, fs::perm_options::replace);
+    const auto directory = root / "directory";
+    REQUIRE(fs::create_directory(directory));
+    CHECK(run_cli(command("csv", directory)).exit_code != 0);
+    CHECK(fs::is_directory(directory));
+    CHECK(run_cli(command("json", root / "missing parent" / "report")).exit_code != 0);
+    CHECK(!fs::exists(root / "missing parent"));
+    const auto symbolic = root / "symbolic";
+    std::error_code error;
+    fs::create_symlink(output, symbolic, error);
+    if (!error) {
+        for (const std::string format : {"csv", "json"}) {
+            CHECK(run_cli(command(format, symbolic)).exit_code != 0);
+            CHECK(fs::is_symlink(symbolic));
+            CHECK_EQ(read_file(output), prior);
+        }
+    }
+    no_stages();
 }

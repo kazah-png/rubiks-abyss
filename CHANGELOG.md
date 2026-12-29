@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+* CSV and JSON file exports now stage a complete checked write and close
+  in a sibling temporary directory before publishing by rename. Reject
+  final symlinks, special files and read-only outputs, preserve ordinary
+  permission bits and retain prior bytes on staging failure. Verify
+  destination metadata and source aliases again before publication.
+
 * File exports reject destinations that identify the source database or
   its SQLite WAL, shared-memory and rollback-journal sidecars. Normalized
   paths and existing file identities are checked before opening SQLite

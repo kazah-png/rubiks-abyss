@@ -9,6 +9,7 @@
 #include <map>
 #include <numeric>
 #include <optional>
+#include <random>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -82,6 +83,117 @@ bool export_aliases_database(const std::string& output, const std::string& datab
         }
     }
     return false;
+}
+
+// A file export is published only after a complete staged write and close.
+// The checks are deliberately best-effort filesystem observations, not a
+// lock against concurrent or adversarial path modifications.
+struct ExportDestination {
+    std::uintmax_t size;
+    std::filesystem::file_time_type modified;
+    std::filesystem::perms permissions;
+
+    bool operator==(const ExportDestination&) const = default;
+};
+
+std::optional<ExportDestination> inspect_export_destination(const std::filesystem::path& path) {
+    namespace fs = std::filesystem;
+    const auto status = fs::symlink_status(path);
+    if (status.type() == fs::file_type::not_found) {
+        return std::nullopt;
+    }
+    if (!fs::is_regular_file(status)) {
+        throw std::runtime_error("export output must be an ordinary file, not a link or other special entry");
+    }
+    const auto permissions = status.permissions();
+    constexpr auto writable = fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write;
+    if ((permissions & writable) == fs::perms::none) {
+        throw std::runtime_error("export output is read-only");
+    }
+    return ExportDestination{fs::file_size(path), fs::last_write_time(path), permissions};
+}
+
+class ExportStage {
+public:
+    explicit ExportStage(const std::filesystem::path& parent) {
+        namespace fs = std::filesystem;
+        std::random_device random;
+        for (int attempt = 0; attempt < 32; ++attempt) {
+            const auto candidate =
+                parent / (".abyss-export-" + std::to_string(random()) + "-" + std::to_string(random()));
+            if (fs::create_directory(candidate)) {
+                directory_ = candidate;
+                break;
+            }
+        }
+        if (directory_.empty()) {
+            throw std::runtime_error("cannot reserve export staging directory");
+        }
+#if !defined(_WIN32)
+        // The temporary name is reserved atomically; restrict traversal
+        // before any payload is placed in the directory.
+        std::error_code error;
+        fs::permissions(directory_, fs::perms::owner_all, fs::perm_options::replace, error);
+        if (error) {
+            std::error_code ignored;
+            fs::remove(directory_, ignored);
+            throw std::runtime_error("cannot protect export staging directory: " + error.message());
+        }
+#endif
+    }
+
+    ExportStage(const ExportStage&) = delete;
+    ExportStage& operator=(const ExportStage&) = delete;
+
+    ~ExportStage() {
+        // Never recursively delete an unexpected file or directory.
+        std::error_code ignored;
+        std::filesystem::remove(file(), ignored);
+        std::filesystem::remove(directory_, ignored);
+    }
+
+    [[nodiscard]] std::filesystem::path file() const { return directory_ / "payload"; }
+
+private:
+    std::filesystem::path directory_;
+};
+
+void publish_export(const std::string& output, const std::string& database, const std::string& payload) {
+    namespace fs = std::filesystem;
+    const auto requested = fs::absolute(fs::path(output));
+    const auto parent = fs::canonical(requested.parent_path());
+    const auto destination = parent / requested.filename();
+    const auto prior = inspect_export_destination(destination);
+    ExportStage stage(parent);
+    {
+        std::ofstream file(stage.file(), std::ios::binary | std::ios::trunc);
+        if (!file) {
+            throw std::runtime_error("cannot stage export for '" + output + "'");
+        }
+        file << payload;
+        file.close();
+        if (!file) {
+            throw std::runtime_error("cannot finish staging export for '" + output + "'");
+        }
+    }
+    if (!fs::is_regular_file(fs::symlink_status(stage.file())) || fs::file_size(stage.file()) != payload.size()) {
+        throw std::runtime_error("staged export does not have the expected file size");
+    }
+    if (prior.has_value()) {
+        // Preserve the ordinary permission bits, not setuid/setgid/sticky
+        // bits or ownership/ACLs of the replaced directory entry.
+        constexpr auto ordinary = fs::perms::owner_all | fs::perms::group_all | fs::perms::others_all;
+        fs::permissions(stage.file(), prior->permissions & ordinary, fs::perm_options::replace);
+    }
+    if (fs::canonical(requested.parent_path()) != parent || inspect_export_destination(destination) != prior) {
+        throw std::runtime_error("export destination changed during staging");
+    }
+    if (export_aliases_database(output, database) || export_aliases_database(destination.string(), database)) {
+        throw std::runtime_error("export output is the source database or one of its sidecar files");
+    }
+    // Same filesystem, with no remove-then-rename fallback. If replacement
+    // fails, leave the prior directory entry alone and clean up the stage.
+    fs::rename(stage.file(), destination);
 }
 
 struct BatchOutcome {
@@ -504,6 +616,9 @@ CommandResult run_export(const Arguments& arguments, const Settings& settings) {
             result.message = "export output is the source database or one of its sidecar files";
             return result;
         }
+        if (out.has_value() && !out->empty()) {
+            (void)inspect_export_destination(*out);
+        }
         data::Database database = data::Database::open(database_path);
         std::string payload;
         if (format == "csv") {
@@ -544,19 +659,7 @@ CommandResult run_export(const Arguments& arguments, const Settings& settings) {
                 result.message = "export output is the source database or one of its sidecar files";
                 return result;
             }
-            std::ofstream file(*out, std::ios::binary | std::ios::trunc);
-            if (!file) {
-                result.code = ExitCode::Failure;
-                result.message = "cannot write '" + *out + "'";
-                return result;
-            }
-            file << payload;
-            file.close();
-            if (!file) {
-                result.code = ExitCode::Failure;
-                result.message = "cannot finish writing '" + *out + "'";
-                return result;
-            }
+            publish_export(*out, database_path, payload);
             if (!settings.quiet) {
                 print_line("wrote " + std::to_string(payload.size()) + " bytes to " + *out);
             }

@@ -126,10 +126,18 @@ a failure exit code instead of a successful "wrote" message. The file
 destination must be separate from the source database and its SQLite
 `-wal`, `-shm` and `-journal` sidecars. The command checks normalized
 paths and existing filesystem identities (including hard links) before
-opening the database and again before writing the output. Dangling output
-symlinks are rejected rather than followed on creation. This prevents
-accidental source overwrite, not concurrent filesystem replacement or
-shell redirection (which happens before the command starts).
+opening the database and again before publishing the output. File exports
+accept only absent paths or ordinary files with write permission bits; all final symlinks
+and other special entries are rejected. The complete payload is written and
+closed in a uniquely reserved sibling staging directory before a same-filesystem
+rename. Existing ordinary permission bits are retained, and other hard links
+to the prior file retain their prior bytes. If staging or rename fails, the
+prior destination is not truncated. The stage is cleaned up on normal failure;
+a process crash can leave a temporary directory. Best-effort size/time/mode
+and parent-path checks detect common intervening edits but are not a lock or
+a guarantee against concurrent/adversarial filesystem replacement. Ownership,
+ACLs and crash durability are not preserved or promised. Standard output still
+streams directly and shell redirection occurs before the command starts.
 
 ## `replay`
 
