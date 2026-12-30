@@ -7,10 +7,9 @@
 // reach the solved cube, together with an explicit admissibility/consistency
 // claim. Three families are provided:
 //
-//   MisplacedCubies   every move fixes at most one misplaced corner and one
-//                     misplaced edge, so ceil((c + e) / 2) is a lower bound.
-//   Orientation       a twisted corner or flipped edge needs at least one move,
-//                     and unrelated moves fix at most one of each.
+//   MisplacedCubies   each face turn affects at most four corner and four edge
+//                     positions; max(ceil(c / 4), ceil(e / 4)) is a lower bound.
+//   Orientation       apply the same bound to twisted corners and flipped edges.
 //   CubieSubsetDatabase
 //                     a pattern database over the projection onto a chosen set of
 //                     cubies, built by breadth-first search over that projection.
@@ -52,14 +51,14 @@ public:
     [[nodiscard]] virtual const HeuristicInfo& info() const = 0;
 };
 
-//! ceil((misplaced corners + misplaced edges) / 2).
+//! max(ceil(misplaced corners / 4), ceil(misplaced edges / 4)).
 class MisplacedCubiesHeuristic final : public Heuristic {
 public:
     [[nodiscard]] std::uint8_t estimate(const core::CubieCube& cube) const override;
     [[nodiscard]] const HeuristicInfo& info() const override;
 };
 
-//! Corners that are twisted or edges that are flipped, halved.
+//! max(ceil(twisted corners / 4), ceil(flipped edges / 4)).
 class OrientationHeuristic final : public Heuristic {
 public:
     [[nodiscard]] std::uint8_t estimate(const core::CubieCube& cube) const override;

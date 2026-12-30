@@ -8,6 +8,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+* Correct the standalone search baselines to the four-corner/four-edge
+  support of each HTM turn. The old misplaced-count division by two
+  overestimated even single-turn states. Both misplaced and orientation
+  bounds are now the maximum of their separate ceiling-divided counts,
+  with consistent metadata. Check all 46,741 states through depth four
+  and their 841,338 outgoing moves, plus default IDA*/A* depth limits.
+
+
 * CSV and JSON file exports now stage a complete checked write and close
   in a sibling temporary directory before publishing by rename. Reject
   final symlinks, special files and read-only outputs, preserve ordinary

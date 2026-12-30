@@ -65,11 +65,25 @@ uninformed variant is a useful control.
 | Heuristic | Admissible | Consistent | Memory |
 |---|---|---|---|
 | `MisplacedCubiesHeuristic` | yes | yes | - |
-| `OrientationHeuristic` | yes | no | - |
+| `OrientationHeuristic` | yes | yes | - |
 | `CubieSubsetDatabase` (corners 1..5) | yes | yes | up to ~0.5 MB |
 | `CubieSubsetDatabase` (edges 1..5) | yes | yes | up to ~3 MB |
 | `MaxHeuristic` | iff all parts | iff all parts | sum of parts |
 | `CachedHeuristic` | inherited | inherited | bounded table |
+
+The two inexpensive baselines count misplaced (position or orientation) corners
+and edges, or only nonzero corner twists and edge flips. Each face turn in HTM
+changes four corner and four edge positions, with no orientation change outside
+that support. Hence each count can fall by at most four per move. For either
+pair of counts (c,e), `max(ceil(c / 4), ceil(e / 4))` is a lower bound.
+Each ceiling changes by at most one across one turn, as does their maximum;
+both baselines are consistent. The standalone A* and IDA* defaults use the
+misplaced bound. The older division by two of the combined misplaced count was
+not admissible: every single face turn yielded four despite true distance one.
+The exhaustive shallow regression checks all 46,741 distinct states through
+depth four and all 841,338 outgoing turns for both bounds, in addition to
+bounded solver comparisons. It is a computational check of the implementation,
+not a new formal theorem or claim of deep optimality.
 
 Pattern databases are built by breadth-first search over the *projection* of the state
 onto the chosen cubies (positions and orientations). Because the projection transition

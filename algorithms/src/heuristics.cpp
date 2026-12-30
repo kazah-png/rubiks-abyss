@@ -67,18 +67,21 @@ std::uint8_t MisplacedCubiesHeuristic::estimate(const core::CubieCube& cube) con
             ++misplaced_edges;
         }
     }
-    return static_cast<std::uint8_t>((misplaced_corners + misplaced_edges + 1) / 2);
+    // Every HTM face turn changes exactly four corner and four edge
+    // positions, including any associated orientation changes. Each
+    // count can therefore decrease by at most four in one move.
+    return static_cast<std::uint8_t>(std::max((misplaced_corners + 3) / 4, (misplaced_edges + 3) / 4));
 }
 
 const HeuristicInfo& MisplacedCubiesHeuristic::info() const {
     static const HeuristicInfo info{.name = "misplaced-cubies",
                                     .admissible = true,
                                     .consistent = true,
-                                    .max_value = 10,
+                                    .max_value = 3,
                                     .memory_bytes = 0,
                                     .notes =
-                                        "ceil((misplaced corners + misplaced edges) / 2); one move fixes at most "
-                                        "one misplaced corner and one misplaced edge."};
+                                        "max(ceil(misplaced corners / 4), ceil(misplaced edges / 4)); a face turn "
+                                        "affects at most four of each."};
     return info;
 }
 
@@ -99,24 +102,20 @@ std::uint8_t OrientationHeuristic::estimate(const core::CubieCube& cube) const {
             ++flipped;
         }
     }
-    // A single move twists at most four corners and flips at most four edges, but
-    // the conservative bound below is the one that is provable without case
-    // analysis: every move that orients anything costs at least one move.
-    if (twisted == 0 && flipped == 0) {
-        return 0;
-    }
-    return 1;
+    // The same support bound applies to each orientation count, even
+    // when a move changes permutations and orientations together.
+    return static_cast<std::uint8_t>(std::max((twisted + 3) / 4, (flipped + 3) / 4));
 }
 
 const HeuristicInfo& OrientationHeuristic::info() const {
     static const HeuristicInfo info{.name = "orientation",
                                     .admissible = true,
-                                    .consistent = false,
-                                    .max_value = 1,
+                                    .consistent = true,
+                                    .max_value = 3,
                                     .memory_bytes = 0,
                                     .notes =
-                                        "0 when every piece is oriented, else 1. Deliberately weak; kept as a "
-                                        "reference baseline and as a consistency counter-example."};
+                                        "max(ceil(twisted corners / 4), ceil(flipped edges / 4)); a face turn "
+                                        "affects at most four of each."};
     return info;
 }
 

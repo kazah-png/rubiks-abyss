@@ -4,8 +4,10 @@
 // Heuristics: the projection codec must be a bijection, the databases must be
 // admissible and consistent, and combinations must not break those properties.
 
+#include <array>
 #include <cstdint>
 #include <memory>
+#include <set>
 #include <vector>
 
 #include "abyss/algorithms/bfs.hpp"
@@ -139,10 +141,80 @@ ABYSS_TEST(heuristic_describe_reports_metadata) {
     CHECK(report.int_at("memory_bytes") > 0);
 }
 
-ABYSS_TEST(heuristic_orientation_baseline_is_documented_as_inconsistent) {
+ABYSS_TEST(heuristic_face_turn_support_and_one_move_bounds) {
+    const auto& tables = CubieMoveTables::instance();
+    const MisplacedCubiesHeuristic misplaced;
     const OrientationHeuristic orientation;
+    CHECK(misplaced.info().admissible);
+    CHECK(misplaced.info().consistent);
+    CHECK_EQ(misplaced.info().max_value, 3U);
     CHECK(orientation.info().admissible);
-    CHECK(!orientation.info().consistent);
-    const CubieCube state = from_moves(*parse_move_sequence("R"));
-    CHECK_EQ(orientation.estimate(state), 1);
+    CHECK(orientation.info().consistent);
+    CHECK_EQ(orientation.info().max_value, 3U);
+    for (std::size_t m = 0; m < kMoveCount; ++m) {
+        const auto turn = static_cast<Move>(m);
+        unsigned corners = 0;
+        unsigned edges = 0;
+        for (std::size_t p = 0; p < kCornerCount; ++p) {
+            if (tables.corner_perm[m][p] != p) {
+                ++corners;
+            } else {
+                CHECK_EQ(tables.corner_ori[m][p], 0);
+            }
+        }
+        for (std::size_t p = 0; p < kEdgeCount; ++p) {
+            if (tables.edge_perm[m][p] != p) {
+                ++edges;
+            } else {
+                CHECK_EQ(tables.edge_ori[m][p], 0);
+            }
+        }
+        CHECK_EQ(corners, 4U);
+        CHECK_EQ(edges, 4U);
+        const auto state = CubieCube::solved().applied(turn);
+        CHECK_EQ(misplaced.estimate(state), 1);
+        CHECK(orientation.estimate(state) <= 1);
+    }
+    CHECK_EQ(orientation.estimate(from_moves(*parse_move_sequence("R"))), 1);
+    // A reachable state with all edges flipped and no corners twisted.
+    auto edge_flips = CubieCube::solved();
+    edge_flips.eo.fill(1);
+    CHECK_EQ(misplaced.estimate(edge_flips), 3);
+    CHECK_EQ(orientation.estimate(edge_flips), 3);
+}
+
+ABYSS_TEST(heuristic_baselines_exhaustive_shallow_distance_and_consistency) {
+    const MisplacedCubiesHeuristic misplaced;
+    const OrientationHeuristic orientation;
+    // Use full canonical bytes for uniqueness, never only a hash.
+    std::set<std::array<std::uint8_t, 40>> seen;
+    std::vector<CubieCube> layer{CubieCube::solved()};
+    seen.insert(layer.front().bytes());
+    constexpr std::array<std::size_t, 5> counts{1, 18, 243, 3240, 43239};
+    std::size_t transitions = 0;
+    for (std::size_t depth = 0; depth < counts.size(); ++depth) {
+        REQUIRE(layer.size() == counts[depth]);
+        std::vector<CubieCube> next_layer;
+        for (const auto& cube : layer) {
+            const int a = misplaced.estimate(cube);
+            const int b = orientation.estimate(cube);
+            CHECK(a <= static_cast<int>(depth));
+            CHECK(b <= static_cast<int>(depth));
+            CHECK(b <= a);
+            for (std::size_t m = 0; m < kMoveCount; ++m) {
+                const auto next = cube.applied(static_cast<Move>(m));
+                const int next_a = misplaced.estimate(next);
+                const int next_b = orientation.estimate(next);
+                CHECK(a <= next_a + 1 && next_a <= a + 1);
+                CHECK(b <= next_b + 1 && next_b <= b + 1);
+                ++transitions;
+                if (depth + 1 < counts.size() && seen.insert(next.bytes()).second) {
+                    next_layer.push_back(next);
+                }
+            }
+        }
+        layer = std::move(next_layer);
+    }
+    CHECK_EQ(seen.size(), 46741U);
+    CHECK_EQ(transitions, 841338U);
 }

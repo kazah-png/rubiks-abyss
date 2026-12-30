@@ -5,6 +5,7 @@
 // shallow problems, and every solver must refuse illegal states.
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <memory>
 
@@ -67,6 +68,32 @@ ABYSS_TEST(search_astar_matches_optimal_distance) {
         CHECK_EQ(solution.moves.size(), optimal);
         CHECK(verify_solution(state, solution.moves));
         CHECK(solution.stats.heuristic_evaluations > 0);
+    }
+}
+
+ABYSS_TEST(search_standalone_baselines_respect_shallow_depth_limits) {
+    AStarSolver astar;
+    IDAStarSolver ida;
+    for (std::size_t m = 0; m < kMoveCount; ++m) {
+        const auto state = CubieCube::solved().applied(static_cast<Move>(m));
+        for (Solver* solver : std::array<Solver*, 2>{&astar, &ida}) {
+            const auto solution = solver->solve(state, SolveOptions{.max_depth = 1});
+            REQUIRE(solution.solved());
+            CHECK_EQ(solution.moves.size(), 1U);
+            CHECK(verify_solution(state, solution.moves));
+        }
+    }
+    Random rng(9264);
+    for (std::size_t trial = 0; trial < 32; ++trial) {
+        const auto state = from_moves(random_move_scramble(rng, 2 + trial % 3));
+        const auto distance = bfs_distance(state, 4);
+        REQUIRE(distance <= 4);
+        for (Solver* solver : std::array<Solver*, 2>{&astar, &ida}) {
+            const auto solution = solver->solve(state, SolveOptions{.max_depth = static_cast<std::uint32_t>(distance)});
+            REQUIRE(solution.solved());
+            CHECK_EQ(solution.moves.size(), distance);
+            CHECK(verify_solution(state, solution.moves));
+        }
     }
 }
 

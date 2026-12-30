@@ -118,7 +118,7 @@ Solution IDAStarSolver::solve(const core::CubieCube& start, const SolveOptions& 
     std::shared_ptr<const Heuristic> owned;
     const Heuristic* heuristic = heuristic_.get();
     if (heuristic == nullptr) {
-        // Uninformed IDA*: the zero heuristic, which is trivially admissible.
+        // Standalone IDA* uses the inexpensive face-turn support lower bound.
         owned = std::make_shared<MisplacedCubiesHeuristic>();
         heuristic = owned.get();
     }
