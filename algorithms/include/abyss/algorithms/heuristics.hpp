@@ -116,7 +116,7 @@ private:
     HeuristicInfo info_;
 };
 
-//! Memoises another heuristic in a bounded hash table (useful for repeated states).
+//! Memoises exact cube states in a bounded table; capacity zero disables storage.
 class CachedHeuristic final : public Heuristic {
 public:
     explicit CachedHeuristic(std::shared_ptr<const Heuristic> inner, std::size_t capacity = 1 << 20);
@@ -129,7 +129,7 @@ public:
 private:
     std::shared_ptr<const Heuristic> inner_;
     std::size_t capacity_;
-    mutable std::unordered_map<std::uint64_t, std::uint8_t> cache_;
+    mutable std::unordered_map<core::CubieCube, std::uint8_t, core::CubieHash> cache_;
     mutable std::uint64_t hits_ = 0;
     mutable std::uint64_t misses_ = 0;
     HeuristicInfo info_;

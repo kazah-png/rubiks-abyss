@@ -94,6 +94,14 @@ Combination is `max`, never `sum`: two admissible heuristics that count overlapp
 moves cannot be added without losing admissibility. The API makes this the only
 combination primitive.
 
+A*'s cost table and the bounded heuristic cache compare complete
+`CubieCube` values: the 64-bit hash selects a bucket, not the identity
+of a position. Equal hashes no longer imply equal states. The cached
+heuristic may evict any entry when full; capacity zero evaluates the
+underlying heuristic without storing results (each request is a miss).
+This does not change admissibility or move ordering. A* memory estimates
+now include the full key and cost payload, plus estimated table overhead.
+
 ## Memory accounting
 
 `SearchStats::peak_memory_bytes` is filled by the algorithms that own large structures

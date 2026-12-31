@@ -96,8 +96,13 @@ Solution AStarSolver::solve(const core::CubieCube& start, const SolveOptions& op
     };
     std::vector<Node> nodes;
     nodes.push_back({start, 0, 0, false});
-    std::unordered_map<std::uint64_t, std::uint32_t> best_cost;
-    best_cost.emplace(start.hash(), 0);
+    // Hashes select buckets only; the complete state decides identity.
+    std::unordered_map<core::CubieCube, std::uint32_t, core::CubieHash> best_cost;
+    best_cost.emplace(start, 0);
+    const auto estimate_memory = [&] {
+        return static_cast<std::uint64_t>(nodes.size()) * sizeof(Node) +
+               static_cast<std::uint64_t>(best_cost.size()) * (sizeof(decltype(best_cost)::value_type) + 16);
+    };
 
     std::priority_queue<QueueEntry, std::vector<QueueEntry>, std::greater<>> open;
     open.push({heuristic->estimate(start), 0, 0});
@@ -112,7 +117,7 @@ Solution AStarSolver::solve(const core::CubieCube& start, const SolveOptions& op
         const QueueEntry entry = open.top();
         open.pop();
         const Node current = nodes[entry.node];
-        const auto known = best_cost.find(current.cube.hash());
+        const auto known = best_cost.find(current.cube);
         if (known != best_cost.end() && known->second + heuristic->estimate(current.cube) < entry.cost) {
             continue;  // stale entry
         }
@@ -131,8 +136,7 @@ Solution AStarSolver::solve(const core::CubieCube& start, const SolveOptions& op
             if (solution.status == SolveStatus::VerificationFailed) {
                 solution.moves.clear();
             }
-            solution.stats.peak_memory_bytes =
-                static_cast<std::uint64_t>(nodes.size()) * sizeof(Node) + best_cost.size() * 24;
+            solution.stats.peak_memory_bytes = estimate_memory();
             solution.stats.elapsed_seconds = stopwatch.seconds();
             return solution;
         }
@@ -152,12 +156,11 @@ Solution AStarSolver::solve(const core::CubieCube& start, const SolveOptions& op
             }
             const core::CubieCube next = current.cube.applied(move);
             const std::uint32_t g = depth + 1;
-            const std::uint64_t hash = next.hash();
-            const auto found = best_cost.find(hash);
+            const auto found = best_cost.find(next);
             if (found != best_cost.end() && found->second <= g) {
                 continue;
             }
-            best_cost[hash] = g;
+            best_cost[next] = g;
             ++solution.stats.nodes_generated;
             const auto id = static_cast<std::uint32_t>(nodes.size());
             nodes.push_back({next, entry.node, static_cast<std::uint8_t>(move), true});
@@ -166,7 +169,7 @@ Solution AStarSolver::solve(const core::CubieCube& start, const SolveOptions& op
     }
 
     solution.status = SolveStatus::NoSolution;
-    solution.stats.peak_memory_bytes = static_cast<std::uint64_t>(nodes.size()) * sizeof(Node) + best_cost.size() * 24;
+    solution.stats.peak_memory_bytes = estimate_memory();
     solution.stats.elapsed_seconds = stopwatch.seconds();
     return solution;
 }

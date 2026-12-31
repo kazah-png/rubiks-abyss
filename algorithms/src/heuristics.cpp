@@ -433,22 +433,24 @@ const HeuristicInfo& MaxHeuristic::info() const {
 CachedHeuristic::CachedHeuristic(std::shared_ptr<const Heuristic> inner, std::size_t capacity)
     : inner_(std::move(inner)), capacity_(capacity), info_(inner_->info()) {
     info_.name = "cached(" + info_.name + ")";
-    info_.notes += " Memoised with direct-mapped eviction; capacity " + std::to_string(capacity_) + ".";
+    info_.notes += " Memoised by exact cube equality, with arbitrary eviction; capacity " + std::to_string(capacity_) +
+                   " (zero disables storage).";
 }
 
 std::uint8_t CachedHeuristic::estimate(const core::CubieCube& cube) const {
-    const std::uint64_t key = cube.hash();
-    const auto found = cache_.find(key);
+    const auto found = cache_.find(cube);
     if (found != cache_.end()) {
         ++hits_;
         return found->second;
     }
     ++misses_;
     const std::uint8_t value = inner_->estimate(cube);
-    if (cache_.size() >= capacity_) {
-        cache_.erase(cache_.begin());
+    if (capacity_ != 0) {
+        if (cache_.size() >= capacity_) {
+            cache_.erase(cache_.begin());
+        }
+        cache_.emplace(cube, value);
     }
-    cache_.emplace(key, value);
     return value;
 }
 

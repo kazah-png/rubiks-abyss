@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+* A*'s best-cost table and bounded heuristic cache retain the exact
+  cubie state rather than treating a 64-bit hash as its identity.
+  Zero-capacity memoisation now evaluates without storing; arbitrary
+  eviction preserves the underlying heuristic's values. Three regressions
+  exercise disabled and one-entry caches, 1,024 seeded move transitions
+  and 144 shallow A* comparisons with breadth-first distances.
+
 * Correct the standalone search baselines to the four-corner/four-edge
   support of each HTM turn. The old misplaced-count division by two
   overestimated even single-turn states. Both misplaced and orientation

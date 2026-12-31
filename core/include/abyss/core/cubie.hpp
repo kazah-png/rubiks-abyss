@@ -2,7 +2,7 @@
 // Copyright 2026 Rubik's Abyss contributors
 //
 // Cubie-level cube state. This is the primary computational representation:
-// 20 bytes, trivially copyable, no heap allocation, cheap to hash and copy.
+// 40 bytes, trivially copyable, no heap allocation, cheap to hash and copy.
 //
 // Permutation convention: cp[position] = cubie occupying that position, where
 // positions follow the canonical order URF UFL ULB UBR DFR DLF DBL DRB and
@@ -12,6 +12,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -52,13 +53,21 @@ struct CubieCube {
     //! Group inverse: the cube that undoes this one.
     [[nodiscard]] CubieCube inverse() const noexcept;
 
-    //! Order-independent 64-bit hash (FNV-1a over the 20 bytes).
+    //! 64-bit hash for indexing states, not a unique state identity.
     [[nodiscard]] std::uint64_t hash() const noexcept;
 
     //! Canonical byte layout (40 bytes: cp, co, ep, eo), for hashing and compact IO.
     [[nodiscard]] std::array<std::uint8_t, 40> bytes() const noexcept;
 
     friend bool operator==(const CubieCube&, const CubieCube&) = default;
+};
+
+//! Hasher for tables keyed by the complete CubieCube (operator==).
+struct CubieHash {
+    [[nodiscard]] std::size_t operator()(const CubieCube& cube) const noexcept {
+        const auto value = cube.hash();
+        return static_cast<std::size_t>(value ^ (value >> 32));
+    }
 };
 
 //! Group multiplication: the element obtained by applying `a` and then `b`.

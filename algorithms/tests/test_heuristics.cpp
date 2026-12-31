@@ -131,6 +131,37 @@ ABYSS_TEST(heuristic_caching_preserves_values) {
     CHECK_EQ(cached.info().name.rfind("cached(", 0), static_cast<std::size_t>(0));
 }
 
+ABYSS_TEST(heuristic_zero_capacity_is_uncached) {
+    auto inner = std::make_shared<MisplacedCubiesHeuristic>();
+    CachedHeuristic cached(inner, 0);
+    const auto state = from_moves(*parse_move_sequence("R U F"));
+    for (int i = 0; i < 10; ++i) {
+        CHECK_EQ(cached.estimate(state), inner->estimate(state));
+    }
+    CHECK_EQ(cached.hits(), 0U);
+    CHECK_EQ(cached.misses(), 10U);
+}
+
+ABYSS_TEST(heuristic_single_entry_eviction_retains_exact_values) {
+    const auto inner = small_stack();
+    Random rng(2001);
+    auto previous = CubieCube::solved();
+    for (int i = 0; i < 1024; ++i) {
+        // Every face turn changes the complete cube. Repeating the new
+        // state is a hit; returning to the evicted state is a miss.
+        const auto next = previous.applied(static_cast<Move>(rng.uniform(18)));
+        CHECK(next != previous);
+        CachedHeuristic cached(inner, 1);
+        CHECK_EQ(cached.estimate(next), inner->estimate(next));
+        CHECK_EQ(cached.estimate(next), inner->estimate(next));
+        CHECK_EQ(cached.estimate(previous), inner->estimate(previous));
+        CHECK_EQ(cached.estimate(next), inner->estimate(next));
+        CHECK_EQ(cached.hits(), 1U);
+        CHECK_EQ(cached.misses(), 3U);
+        previous = next;
+    }
+}
+
 ABYSS_TEST(heuristic_describe_reports_metadata) {
     const auto database = CubieSubsetDatabase::build(CubieSubsetDatabase::Family::Corners, 3);
     const auto report = describe(*database);

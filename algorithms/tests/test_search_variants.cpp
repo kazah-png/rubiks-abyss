@@ -97,6 +97,24 @@ ABYSS_TEST(search_standalone_baselines_respect_shallow_depth_limits) {
     }
 }
 
+ABYSS_TEST(search_astar_with_exact_bounded_cache_matches_bfs) {
+    const auto inner = std::make_shared<MisplacedCubiesHeuristic>();
+    for (std::size_t capacity : std::array<std::size_t, 3>{0, 1, 64}) {
+        const auto cached = std::make_shared<CachedHeuristic>(inner, capacity);
+        AStarSolver solver(cached);
+        Random rng(1118);
+        for (std::size_t trial = 0; trial < 48; ++trial) {
+            const auto state = from_moves(random_move_scramble(rng, 1 + trial % 4));
+            const auto distance = bfs_distance(state, 4);
+            REQUIRE(distance <= 4);
+            const auto solution = solver.solve(state, SolveOptions{.max_depth = static_cast<std::uint32_t>(distance)});
+            REQUIRE(solution.solved());
+            CHECK_EQ(solution.moves.size(), distance);
+            CHECK(verify_solution(state, solution.moves));
+        }
+    }
+}
+
 ABYSS_TEST(search_iterative_deepening_is_optimal) {
     IterativeDeepeningSolver solver(6);
     Random rng(302);
