@@ -152,3 +152,41 @@ ABYSS_TEST(serialization_describe_flags_invalid_state) {
     CHECK_EQ(report.string_at("status"), std::string("unreachable"));
     CHECK(report.find("issues")->size() > 0);
 }
+
+ABYSS_TEST(serialization_describe_does_not_normalize_malformed_bytes) {
+    // Every out-of-range orientation/identity byte and duplicate piece must
+    // remain visible in the raw state, without a fabricated facelet string.
+    for (const char* field : {"cp", "co", "ep", "eo"}) {
+        const int limit = std::string_view(field) == "cp"   ? 8
+                          : std::string_view(field) == "co" ? 3
+                          : std::string_view(field) == "ep" ? 12
+                                                            : 2;
+        for (int value = limit; value < 256; ++value) {
+            auto raw = to_json(CubieCube::solved());
+            raw[field].items()[0] = value;
+            const auto state = from_json(raw);
+            REQUIRE(state.has_value());
+            const auto report = describe(*state);
+            CHECK_EQ(report.string_at("status"), std::string("invalid"));
+            REQUIRE(report.find("facelets") != nullptr);
+            CHECK(report.find("facelets")->is_null());
+            CHECK_EQ(report.find(field)->items()[0].as_int(), value);
+            CHECK_EQ(report.string_at("hex"), to_hex(*state));
+            CHECK(report.find("issues")->size() > 0);
+        }
+    }
+    auto duplicate = CubieCube::solved();
+    duplicate.cp[0] = duplicate.cp[1];
+    CHECK(describe(duplicate).find("facelets")->is_null());
+}
+
+ABYSS_TEST(serialization_describe_preserves_unreachable_facelets) {
+    auto state = CubieCube::solved();
+    state.co[0] = 1;
+    const auto report = describe(state);
+    CHECK_EQ(report.string_at("status"), std::string("unreachable"));
+    CHECK_EQ(report.string_at("facelets"), to_facelet_string(to_facelet(state)));
+    const auto restored = to_cubie(to_facelet(state));
+    REQUIRE(restored.has_value());
+    CHECK_EQ(*restored, state);
+}

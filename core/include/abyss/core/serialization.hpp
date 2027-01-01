@@ -30,6 +30,7 @@ std::string to_hex(const CubieCube& cube);
 std::optional<CubieCube> from_hex(std::string_view text, std::string* error = nullptr);
 
 //! Structural summary used by `abyss inspect` and the discovery reports.
+//! The facelets field is null for malformed cubie arrays; raw bytes are retained.
 json::Value describe(const CubieCube& cube);
 
 }  // namespace abyss::core

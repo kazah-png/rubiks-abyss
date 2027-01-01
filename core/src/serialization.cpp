@@ -158,7 +158,9 @@ json::Value describe(const CubieCube& cube) {
     const ValidationReport report = validate(cube);
     json::Value document = to_json(cube);
     document["hex"] = to_hex(cube);
-    document["facelets"] = to_facelet_string(to_facelet(cube));
+    // The low-level projection normalizes out-of-range bytes. A structural
+    // report must never present that lossy projection as the original state.
+    document["facelets"] = report.valid() ? json::Value(to_facelet_string(to_facelet(cube))) : json::Value(nullptr);
     document["status"] = to_string(report.status);
     document["twist_sum"] = report.corner_twist_sum;
     document["flip_sum"] = report.edge_flip_sum;

@@ -281,8 +281,9 @@ CommandResult run_validate(const Arguments& arguments, const Settings& settings)
             issues.push(issue);
         }
         document["issues"] = std::move(issues);
-        document["state"] = core::describe(input->cube);
-        document["facelets"] = core::to_facelet_string(core::to_facelet(input->cube));
+        const auto state = core::describe(input->cube);
+        document["facelets"] = *state.find("facelets");
+        document["state"] = state;
         print_json(document);
     } else {
         print_line(std::string("status:     ") + core::to_string(report.status));
@@ -313,17 +314,24 @@ CommandResult run_inspect(const Arguments& arguments, const Settings& settings) 
         result.message = error;
         return result;
     }
-    const core::FaceletCube facelets = core::to_facelet(input->cube);
+    const auto report = core::validate(input->cube);
     if (settings.json_output) {
         json::Value document = core::describe(input->cube);
-        document["net"] = core::render_net(facelets);
+        document["net"] =
+            report.valid() ? json::Value(core::render_net(core::to_facelet(input->cube))) : json::Value(nullptr);
         print_json(document);
     } else {
         print_line("state:  " + input->source);
         print_line("hex:    " + core::to_hex(input->cube));
-        print_line("net:");
-        std::cout << core::render_net(facelets);
-        const auto report = core::validate(input->cube);
+        if (report.valid()) {
+            print_line("net:");
+            std::cout << core::render_net(core::to_facelet(input->cube));
+        } else {
+            print_line("net:    unavailable (invalid cubie state)");
+            for (const auto& issue : report.issues) {
+                print_line("issue:  " + issue);
+            }
+        }
         print_line("status: " + core::to_string(report.status));
     }
     return result;
@@ -351,6 +359,14 @@ CommandResult run_replay(const Arguments& arguments, const Settings& settings) {
     if (!sequence.has_value()) {
         result.code = ExitCode::Usage;
         result.message = error;
+        return result;
+    }
+
+    // Applying a move reduces orientation bytes modulo 3 or 2. Reject
+    // malformed arrays before the first move can normalize an invalid input.
+    if (!core::validate(input->cube).valid()) {
+        result.code = ExitCode::InvalidState;
+        result.message = "state is invalid";
         return result;
     }
 

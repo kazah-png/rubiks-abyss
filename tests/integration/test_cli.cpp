@@ -655,3 +655,43 @@ ABYSS_TEST(cli_exports_stage_complete_payload_before_replacing_ordinary_file) {
     }
     no_stages();
 }
+
+ABYSS_TEST(cli_inspection_rejects_lossy_invalid_renderings) {
+    auto state = abyss::core::CubieCube::solved();
+    state.co[0] = 3;
+    const std::string spec = abyss::core::to_hex(state);
+    const auto inspection = run_cli("inspect --state " + spec + " --json");
+    CHECK_EQ(inspection.exit_code, 0);
+    const auto report = parse_json(inspection.output);
+    CHECK_EQ(report.string_at("status"), std::string("invalid"));
+    CHECK_EQ(report.string_at("hex"), spec);
+    CHECK(report.find("facelets")->is_null());
+    CHECK(report.find("net")->is_null());
+    CHECK(report.find("issues")->size() > 0);
+    const auto validation = run_cli("validate --state " + spec + " --json");
+    CHECK_EQ(validation.exit_code, 3);
+    const auto validated = parse_json(validation.output);
+    CHECK(validated.find("facelets")->is_null());
+    CHECK(validated.find("state")->find("facelets")->is_null());
+    CHECK_EQ(validated.find("state")->string_at("hex"), spec);
+    const auto text = run_cli("inspect --state " + spec);
+    CHECK_EQ(text.exit_code, 0);
+    CHECK(text.output.find("unavailable") != std::string::npos);
+    CHECK(text.output.find("corner orientation out of range") != std::string::npos);
+    CHECK(text.output.find("LLL FFF RRR BBB") == std::string::npos);
+}
+
+ABYSS_TEST(cli_replay_rejects_invalid_orientation_before_a_move) {
+    const auto sequence = abyss::core::parse_move_sequence("R");
+    REQUIRE(sequence.has_value());
+    auto state = abyss::core::from_moves(*sequence);
+    state.co[0] = static_cast<std::uint8_t>(state.co[0] + 3);
+    const auto replay = run_cli("replay --state " + abyss::core::to_hex(state) + " --moves " + quote("R'") + " --json");
+    CHECK_EQ(replay.exit_code, 3);
+    CHECK(replay.output.empty());
+    auto unreachable = abyss::core::CubieCube::solved();
+    unreachable.co[0] = 1;
+    const auto valid_replay = run_cli("replay --state " + abyss::core::to_hex(unreachable) + " --moves R --json");
+    CHECK_EQ(valid_replay.exit_code, 1);
+    CHECK_EQ(parse_json(valid_replay.output).find("steps")->size(), static_cast<std::size_t>(1));
+}

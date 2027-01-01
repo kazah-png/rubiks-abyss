@@ -139,6 +139,17 @@ a guarantee against concurrent/adversarial filesystem replacement. Ownership,
 ACLs and crash durability are not preserved or promised. Standard output still
 streams directly and shell redirection occurs before the command starts.
 
+## `inspect` and `validate`
+
+A syntactically valid hex/JSON document can contain malformed cubie arrays.
+Inspection still succeeds and retains their canonical hex, raw arrays and
+validation issues, but reports `facelets: null` and `net: null` in JSON
+(or an unavailable-net message in text). JSON validation likewise returns
+null facelets both at the top level and in its nested state, with exit code 3.
+This prevents the low-level modulo projection from displaying a different
+cube as the input. A structurally well-formed unreachable arrangement still
+has exact facelets and a net, although validation returns exit code 3.
+
 ## `replay`
 
 ```bash
@@ -147,7 +158,9 @@ abyss replay --state cx1:... --moves "R U R' U'" --json
 
 Applies the sequence step by step, reports the state after each move and exits with 0
 only when the final state is solved. Used by the cluster worker as an independent check
-of every solution.
+of every solution. Structurally invalid cubie arrays are rejected before
+any move with exit code 3 and no JSON steps; well-formed unreachable
+arrangements may still be replayed for diagnosis and cannot solve.
 
 ## `version`
 

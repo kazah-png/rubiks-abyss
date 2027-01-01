@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+* Do not display a normalized facelet net for invalid raw cubie arrays.
+  Structural reports retain the exact bytes and issues with null renderings;
+  replay rejects malformed arrays before move arithmetic can normalize
+  invalid orientation bytes into an apparently solved cube. Well-formed
+  unreachable arrangements remain available for diagnosis.
+
 * A*'s best-cost table and bounded heuristic cache retain the exact
   cubie state rather than treating a 64-bit hash as its identity.
   Zero-capacity memoisation now evaluates without storing; arbitrary
